@@ -6,18 +6,18 @@ Follow the [quick start](../README.md#quick-start) with an empty `legacy-server-
 
 ## Network and cohosting
 
-| Traffic | Protocol | Legacy host default | Legacy container | Enhanced host default |
-| --- | --- | --- | --- | --- |
-| Game and direct connection | UDP | 7787 | 7787 | 7777 |
-| Peer/ping | UDP | 7788 | 7788 | 7778 |
-| Steam query | UDP | 27025 | 27025 | 27015 |
-| RCON | TCP | localhost:25585 | 25575 | localhost:25575 |
+| Traffic | Protocol | Host | Container |
+| --- | --- | --- | --- |
+| Game and direct connection | UDP | 7777 | 7777 |
+| Peer/ping | UDP | 7778 | 7778 |
+| Steam query | UDP | 27015 | 27015 |
+| RCON | TCP | localhost:25585 | 25575 |
 
 For internet play, forward the three UDP host ports. Players direct-connect on the host game port. Test the in-game browser listing separately from A2S and direct connect. Keep RCON bound to `127.0.0.1`. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
-The default Legacy ports, project name and data directory are distinct from Enhanced's. To run a second Legacy instance, give its Compose copy a unique project name and `container_name`, change the host ports, and mount a separate data directory.
+The default UDP ports are the same as Enhanced's, so a Legacy and an Enhanced server on one host need different ports. The project name and data directory are already distinct. To run a second Legacy instance, give its Compose copy a unique project name and `container_name`, change the host ports, and mount a separate data directory.
 
-Conan tells Steam and joining clients its own game and query ports, so each UDP port must be the same on the host and in the container. To change one, edit both sides of its mapping and the matching `PORT` or `QUERY_PORT` under `environment` in Compose. The peer port is `PORT + 1`. To listen on a specific host IPv4 address, replace `0.0.0.0` on the UDP mappings. RCON is never advertised, so only its host-side number needs to change.
+Conan tells Steam and joining clients its own game and query ports, so each UDP port must be the same on the host and in the container. To change one, edit both sides of its mapping and set the matching `PORT` or `QUERY_PORT` in `.env`. The peer port is `PORT + 1`. To listen on a specific host IPv4 address, replace `0.0.0.0` on the UDP mappings. RCON is never advertised, so only its host-side number needs to change.
 
 If an existing stack used `LEGACY_*` or `HOST_*` deployment overrides in `.env`, carry its image, names, bindings, ports, and storage path into the new Compose file before recreating it. Compare the result with `docker compose config` from the existing stack to keep the intended data mount.
 
