@@ -139,8 +139,8 @@ def supervise():
     try:
         process = subprocess.Popen([RUNTIME / "start.sh"], start_new_session=True)
         while process.poll() is None and not stopping:
-            if LAUNCHED.exists() and ready_time is None and time.monotonic() >= next_query:
-                next_query = time.monotonic() + 5
+            if ready_time is None and LAUNCHED.exists() and time.monotonic() >= next_query:
+                next_query = time.monotonic() + 2
                 result = subprocess.run([RUNTIME / "healthcheck.sh"], stdout=subprocess.DEVNULL)
                 if result.returncode == 0 and process.poll() is None and not stopping:
                     READY.touch()

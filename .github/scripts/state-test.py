@@ -78,7 +78,12 @@ class StateTests(unittest.TestCase):
         self.assertEqual(self.fetched, [])
         self.assertEqual(len(self.archives()), 1)
         self.versions["22"] = mods.WorkshopItem(21, True)
-        self.prepare()
+        old_pak = self.moddir / "22/content-20/item22.pak"
+        with patch.object(mods, "sha256", wraps=mods.sha256) as digest:
+            self.prepare()
+        hashed = [call.args[0] for call in digest.call_args_list]
+        self.assertNotIn(old_pak, hashed)
+        self.assertIn(self.moddir / "22/content-21/item22.pak", hashed)
         self.assertEqual(self.fetched, ["22"])
         self.assertEqual(len(self.archives()), 2)
         os.environ["MODS"] = ""
@@ -102,11 +107,65 @@ class StateTests(unittest.TestCase):
         self.prepare(broken)
         self.assertEqual(self.listing.read_bytes(), original)
         self.assertEqual((self.moddir / "11/.failed").read_text(), "12")
-        (self.moddir / "11/content-10/item11.pak").write_bytes(b"")
+        active_pak = self.moddir / "11/content-10/item11.pak"
+        active_pak.write_bytes(b"x" * active_pak.stat().st_size)
         with self.assertRaisesRegex(ValueError, "no usable PAK"):
             self.prepare(broken)
         self.assertEqual(self.listing.read_bytes(), original)
         self.assertEqual(len(self.archives()), 1)
+
+    def test_workshop_download_retries_with_clean_staging(self):
+        self.moddir.mkdir()
+        if os.name == "nt":
+            fsync = patch.object(mods.os, "fsync")
+            fsync.start()
+            self.addCleanup(fsync.stop)
+        attempts = []
+
+        def run(command, *, stdout, **_kwargs):
+            stage = Path(command[command.index("-dir") + 1])
+            self.assertEqual(list(stage.iterdir()), [])
+            attempts.append(stage)
+            if len(attempts) == 1:
+                (stage / "partial.pak").write_bytes(b"incomplete download")
+            else:
+                (stage / "test.pak").write_bytes(b"verified download")
+                stdout.write(b"Total downloaded: 17 bytes from 1 depots\n")
+            return subprocess.CompletedProcess(command, 0)
+
+        folder = self.moddir / "11"
+        with patch.object(mods.subprocess, "run", side_effect=run), patch.object(mods.time, "sleep") as sleep:
+            generation, metadata = mods.download(folder, "11", 10, 1)
+        sleep.assert_called_once_with(2)
+        stage = folder / generation
+        self.assertEqual(attempts, [stage, stage])
+        self.assertEqual(mods.installed(stage), metadata)
+
+    def test_workshop_download_fails_closed_after_retry(self):
+        self.moddir.mkdir()
+        folder = self.moddir / "11"
+        incomplete = subprocess.CompletedProcess([], 0)
+        with patch.object(mods.subprocess, "run", return_value=incomplete) as run, patch.object(mods.time, "sleep"):
+            with self.assertRaisesRegex(ValueError, "Steam did not report one completed Workshop depot"):
+                mods.download(folder, "11", 10, 1)
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(list(folder.iterdir()), [])
+
+    def test_invalid_workshop_payload_is_refused_without_retry(self):
+        self.moddir.mkdir()
+
+        def run(command, *, stdout, **_kwargs):
+            stage = Path(command[command.index("-dir") + 1])
+            (stage / "empty.pak").touch()
+            stdout.write(b"Total downloaded: 0 bytes from 1 depots\n")
+            return subprocess.CompletedProcess(command, 0)
+
+        folder = self.moddir / "11"
+        with patch.object(mods.subprocess, "run", side_effect=run) as command:
+            with self.assertRaisesRegex(ValueError, "Workshop PAK is empty"):
+                mods.download(folder, "11", 10, 1)
+        command.assert_called_once()
+        self.assertEqual(list(folder.iterdir()), [])
 
     def test_corrupt_world_and_space_failure_block_mod_commit(self):
         self.prepare()
