@@ -4,4 +4,4 @@ Report infrastructure vulnerabilities using [GitHub private reporting](https://g
 
 The service keeps host RCON on loopback. Use a trusted local operator connection or a secure tunnel. Protect `.env`, the bind mount and backups. Compose environment variables and the game's INI files are visible to operators with host or Docker access. Neither the game binaries nor user secrets belong in image builds. The game may write credentials or operator messages to its raw logs.
 
-Once enabled, releases target the newest tested Wine candidate. Ubuntu packages refresh weekly and Wine stays pinned until a new compatibility run. Funcom's Legacy game update policy is separate from container and operating-system maintenance.
+Releases publish the tested Wine image. Ubuntu packages refresh weekly and Wine stays pinned until a new compatibility run. Funcom's Legacy game update policy is separate from container and operating-system maintenance.

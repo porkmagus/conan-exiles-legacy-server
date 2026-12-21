@@ -1,64 +1,108 @@
-<p align="center"><a href="https://hamcult.com"><img src="assets/readme/hero.webp" alt="HamCult" width="1000"></a></p>
+<p align="center">
+  <a href="https://hamcult.com"><img src="assets/readme/hero.webp" alt="HamCult pig wizard stirring a glowing cauldron" width="1000"></a>
+</p>
 
 <h1 align="center">Conan Exiles Legacy Dedicated Server</h1>
 
-<p align="center">Host the Unreal Engine 4 Legacy edition on Linux amd64 with Docker and Wine.</p>
+<p align="center">Host a Conan Exiles Legacy server in Docker with Wine, Steam Workshop mods, and automatic restarts.</p>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="#arcane">Arcane</a> · <a href="docs/configuration.md">Configuration</a> · <a href="docs/operations.md">Operations</a> · <a href="docs/evidence/verification.md">Verification</a> · <a href="https://github.com/porkmagus/conan-exiles-enhanced-server">Enhanced sister project</a></p>
+<p align="center">
+  <strong><a href="#quick-start">Quick start</a></strong> ·
+  <a href="#arcane">Arcane</a> ·
+  <a href="#server-images">Server images</a> ·
+  <a href="docs/configuration.md">Configuration</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="https://github.com/porkmagus/conan-exiles-legacy-server/pkgs/container/conan-exiles-legacy-server">Package</a>
+</p>
 
 <p align="center"><img src="assets/readme/divider.svg" alt="" width="900"></p>
 
 ## Quick start
 
-The GHCR tags `:latest` and `:wine` both select the Wine image. Legacy’s Steam branch has only a Windows game server.
+Use a Linux `amd64` host with Docker Engine, Compose v2, about 25 GB of free disk, and at least 8 GiB of RAM.
 
-Use a Linux amd64 host with Docker Engine and Compose v2. Allow about 2 GiB network transfer for the pinned game, 4.15 GiB for its installed files, and additional room for Wine, mods, staging and backups. Start testing with at least 8 GiB RAM and 25 GB free disk, and measure with your chosen player count and mods.
-
-Clone this repository, copy [`.env.example`](.env.example) to `.env`, and review its settings. Pull and start the published image.
+**1. Get the two files.** Keep [`docker-compose.yml`](docker-compose.yml) and [`.env.example`](.env.example) together and copy the example to `.env`.
 
 ```sh
+mkdir -p conan-exiles-legacy && cd conan-exiles-legacy
+curl -fsSLO https://raw.githubusercontent.com/porkmagus/conan-exiles-legacy-server/main/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/porkmagus/conan-exiles-legacy-server/main/.env.example
 test -e .env || (umask 077; cp .env.example .env)
-docker compose pull
+```
+
+**2. Edit `.env`.** Set the server name and any passwords you want to use. `SERVER_PASSWORD` is the join password. `RCON_PASSWORD` enables RCON and automatic restart checks. Keep single quotes around values containing `$` or `#`.
+
+**3. Start the server.**
+
+```sh
 docker compose up -d
 docker compose logs -f
 ```
 
-To test a local build, run `docker build --platform linux/amd64 -t hamcult-legacy:local .` and start it with `LEGACY_IMAGE=hamcult-legacy:local docker compose up -d`.
+The first boot downloads about 2 GiB from Steam. Leave `UPDATE_ON_START=true` for that boot. Once the log shows `[READY]`, select **Conan Exiles Legacy** in Steam under **Properties → Game Versions & Betas** and direct-connect to your server on UDP port `7787`.
 
-```yaml
-# HamCult Conan Exiles Legacy. Copy .env.example to .env, then run docker compose up -d.
-name: conan-exiles-legacy
-services:
-  conan-exiles-legacy:
-    image: ${LEGACY_IMAGE:-ghcr.io/porkmagus/conan-exiles-legacy-server:latest}
-    platform: linux/amd64
-    restart: unless-stopped
-    container_name: ${LEGACY_CONTAINER_NAME:-conan-exiles-legacy}
-    stop_grace_period: 180s
-    ports:
-      - "${HOST_GAME_BIND:-0.0.0.0}:${HOST_GAME_PORT:-7787}:7777/udp"
-      - "${HOST_GAME_BIND:-0.0.0.0}:${HOST_PEER_PORT:-7788}:7778/udp"
-      - "${HOST_GAME_BIND:-0.0.0.0}:${HOST_QUERY_PORT:-27025}:27015/udp"
-      - "127.0.0.1:${HOST_RCON_PORT:-25585}:25575/tcp"
-    env_file:
-      - .env
-    volumes:
-      - "${LEGACY_DATA_DIR:-./legacy-server-files}:/home/steam/server-files"
-```
-
-Wait for the `[READY]` line. In Steam, select **Conan Exiles Legacy** in the client's **Properties → Game Versions & Betas**. Direct-connect to the server's host and published game port, `7787/udp` by default. For internet play, forward `7787/udp`, `7788/udp` and `27025/udp`. Keep RCON at `127.0.0.1:25585/tcp`. Browser listing and access from another network require separate checks.
+For internet play, forward UDP ports `7787`, `7788`, and `27025` to the host. [Ports and cohosting](docs/installation.md#network-and-cohosting)
 
 ## Arcane
 
-Create a Compose project with the checked-in Compose file, name it `conan-exiles-legacy`, and put the example values in the project’s environment editor. Save them as the project’s `.env` so Compose can use both variable interpolation and `env_file`. If you test a local build, point `LEGACY_IMAGE` to a registry the target agent can pull from. For a separate temporary project, give the pasted Compose its own top-level `name` and set a unique `LEGACY_CONTAINER_NAME`, storage directory and host port set in that project's environment. Confirm the intended mount before starting. [Arcane Projects](https://getarcane.app/docs/docker/projects) · [Installation](docs/installation.md)
+1. Create a project named `conan-exiles-legacy` and paste in the Compose file below.
+2. Add the project’s `.env` file using [`.env.example`](.env.example) and set your game settings.
+3. Deploy and follow the log. [Arcane setup](docs/installation.md#arcane)
+
+<details>
+<summary><strong>Show docker-compose.yml to copy</strong></summary>
+
+```yaml
+# HamCult Conan Exiles Legacy. Copy .env.example to .env and run docker compose up -d.
+name: conan-exiles-legacy
+services:
+  conan-exiles-legacy:
+    image: ghcr.io/porkmagus/conan-exiles-legacy-server:latest
+    platform: linux/amd64
+    restart: unless-stopped
+    container_name: conan-exiles-legacy
+    stop_grace_period: 180s
+    ports:
+      - 0.0.0.0:7787:7777/udp
+      - 0.0.0.0:7788:7778/udp
+      - 0.0.0.0:27025:27015/udp
+      # RCON is available from the host only.
+      - 127.0.0.1:25585:25575/tcp
+    env_file:
+      - .env
+    volumes:
+      - ./legacy-server-files:/home/steam/server-files
+```
+
+</details>
+
+## Server images
+
+The `:latest` and `:wine` tags point to the same tested image. It runs the pinned Windows Legacy server under Wine on Linux `amd64`. Set `image` in Compose to a versioned tag or digest to pin a release. [Image and build details](docs/installation.md#images)
+
+## Configuration
+
+- **Workshop mods** go in `MODS` as comma-separated Legacy Workshop IDs in load order.
+- **Mod update restarts** use `MOD_UPDATE_RESTART=true`. **Scheduled restarts** use `RESTART_INTERVAL_HOURS` and wait for an empty server. Both require `RCON_PASSWORD`.
+- **Game files, saves, settings, and mods** live in `./legacy-server-files`. Stop the server before backing up or editing its files.
+
+After editing `.env`, run `docker compose up -d` again or redeploy in Arcane. Edit the Compose file to change host ports, the image, or the storage path. [All settings](docs/configuration.md)
 
 ## Documentation
 
-- [Installation and cohosting](docs/installation.md)
-- [Environment, INI files and Workshop](docs/configuration.md)
-- [Stopping, backups, restore and migration](docs/operations.md)
-- [Troubleshooting](docs/troubleshooting.md)
-- [Security policy](SECURITY.md)
-- [Migration ledger](docs/migration-ledger.md) and [verification matrix](docs/evidence/verification.md)
+| Page | Covers |
+| --- | --- |
+| [Installation](docs/installation.md) | Ports, Arcane, cohosting, and images |
+| [Configuration](docs/configuration.md) | Game settings, INI files, and Workshop |
+| [Operations](docs/operations.md) | Updates, shutdown, backups, restore, and migration |
+| [Troubleshooting](docs/troubleshooting.md) | Joining, RCON, downloads, and permissions |
+| [Verification](docs/evidence/verification.md) | Test results and open deployment checks |
+| [Security](SECURITY.md) | Private vulnerability reporting |
 
-This project retains the original Git history and [GPLv3 license](LICENSE), including the server container work from [indifferentbroccoli](https://github.com/indifferentbroccoli/conan-exiles-enhanced-server-docker). The game is distributed by Funcom through Steam.
+The [migration ledger](docs/migration-ledger.md) records the work adapted from [HamCult’s Enhanced server](https://github.com/porkmagus/conan-exiles-enhanced-server).
+
+<p align="center"><img src="assets/readme/divider.svg" alt="" width="900"></p>
+
+## License and credits
+
+This project retains the Git history and [GPLv3 license](LICENSE) of the server container work by [indifferentbroccoli](https://github.com/indifferentbroccoli/conan-exiles-enhanced-server-docker). The game is distributed by Funcom through Steam.

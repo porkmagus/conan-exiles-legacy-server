@@ -1,5 +1,9 @@
 # Operations
 
+## Update the image
+
+With `:latest` or `:wine` in the Compose file, run `docker compose pull` followed by `docker compose up -d`. Keep the existing data mount when recreating the container. The image controls the pinned Steam depot. [Published tags and rollback digests](installation.md#images)
+
 ## Stop and health
 
 Use `docker compose stop` before copying or restoring world files. Docker allows 180 seconds. The candidate gives the Wine game up to 150 seconds after its console interrupt and treats the save as unconfirmed unless the process exits successfully, logs the observed UE4 closing sequence, and a changed world file passes SQLite checks. A shutdown without a new world write can report unconfirmed. Check the exit code and raw log before using a stopped world as a recovery copy.

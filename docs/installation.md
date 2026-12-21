@@ -1,8 +1,8 @@
 # Installation
 
-Use Docker Engine with Compose v2 on a Linux amd64 host. The image runs the Windows Legacy server with WineHQ stable. The Windows Steam depot is pinned and downloaded at first boot. See [acquisition evidence](evidence/acquisition.md) for the exact build and download commands. First-start time depends on Steam throughput, storage and map initialization. The repository ships infrastructure only.
+Use Docker Engine and Compose v2 on a Linux `amd64` host. Allow about 25 GB of free disk and at least 8 GiB of RAM for a test server. The first boot downloads the pinned Windows Legacy depot from Steam and runs it under Wine. Allow about 2 GiB of network transfer and 4.15 GiB for the installed game. [Steam build and acquisition details](evidence/acquisition.md)
 
-Follow the [README quick start](../README.md) with an empty `legacy-server-files` directory. Compose runs the service as `conan-exiles-legacy`. The entrypoint assigns an empty root-owned mount to `PUID:PGID`. For migrated or manually created directories, set host ownership or access permissions while the container is stopped. UID and GID must be positive and available inside the image. An in-use volume is locked and can run one server at a time.
+Follow the [quick start](../README.md#quick-start) with an empty `legacy-server-files` directory. The entrypoint assigns an empty root-owned directory to `PUID:PGID`. For a copied or pre-created directory, give that user write access while the container is stopped. Keep one server per data directory. [Migrate an existing Legacy installation](operations.md#migrate-an-existing-legacy-installation)
 
 ## Network and cohosting
 
@@ -13,13 +13,27 @@ Follow the [README quick start](../README.md) with an empty `legacy-server-files
 | Steam query | UDP | 27025 | 27015 | 27015 |
 | RCON | TCP | localhost:25585 | 25575 | localhost:25575 |
 
-For public access, map or forward the three UDP ports to the Legacy host. Direct connect uses the published game port. Check A2S from a remote machine and check the in-game listing separately. The game reports its internal ports unless its backend detects the host mappings. Where peer or listing behavior depends on the advertised internal game port, align the host and game port pairs by changing the Compose target and the matching container environment variables together. The Legacy defaults keep the two stacks' published ports distinct. Assign each edition its own project, service and persistent directory.
+For internet play, forward the three UDP host ports. Players direct-connect on the host game port. Test the in-game browser listing separately from A2S and direct connect. Keep RCON bound to `127.0.0.1`. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+
+The default Legacy ports, project name and data directory are distinct from Enhanced's. To run a second Legacy instance, give its Compose copy a unique project name and `container_name`, change the host ports, and mount a separate data directory.
+
+To change a published port, edit the host-side number in Compose. To listen on a specific host IPv4 address, replace `0.0.0.0` on the UDP mappings. If a client or server listing needs the internal ports to match the published ports, change the container port mappings along with `PORT`, `QUERY_PORT` or `RCON_PORT` in `.env`. The peer port inside the container is `PORT + 1`.
+
+If an existing stack used `LEGACY_*` or `HOST_*` deployment overrides in `.env`, carry its image, names, bindings, ports, and storage path into the new Compose file before recreating it. Compare the result with `docker compose config` from the existing stack to keep the intended data mount.
+
+## Arcane
+
+Create a `conan-exiles-legacy` project on the Docker agent you want to use. Paste the repository's Compose file, add `.env` from `.env.example`, and deploy. Confirm the selected project directory and data mount on that agent. For another instance, make the same Compose edits described above.
+
+Arcane pulls the image referenced in Compose when it deploys. If you use a custom build, push it to a registry the selected agent can pull from and put that image reference in Compose. [Arcane Projects](https://getarcane.app/docs/docker/projects)
 
 ## Images
 
-`ghcr.io/porkmagus/conan-exiles-legacy-server:latest` and `:wine` point to the tested Wine image. Versioned tags include the build date, commit and workflow run. Keep the registry digest for exact image rollback.
+`ghcr.io/porkmagus/conan-exiles-legacy-server:latest` and `:wine` point to the tested Wine image. Versioned tags include the build date, commit, and workflow run. Use a digest in the `image` field to pin an exact build. [Published package](https://github.com/porkmagus/conan-exiles-legacy-server/pkgs/container/conan-exiles-legacy-server)
 
 Passing pushes to `main`, weekly builds on Sundays at 04:17 UTC, and manual runs on `main` promote the saved Wine image that passed validation. The weekly build refreshes the Ubuntu packages while keeping the Wine pin. Each promotion checks the main SHA before advancing its tags and records their digests in the workflow summary. Pull requests have read-only repository permissions and rehearse against a disposable registry.
+
+For a local build, run `docker build --platform linux/amd64 -t hamcult-legacy:local .` from the repository checkout. Set `image` to `hamcult-legacy:local` in your test Compose file, then run `docker compose up -d`.
 
 ## Release smoke checks
 

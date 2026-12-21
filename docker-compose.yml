@@ -1,18 +1,19 @@
-# HamCult Conan Exiles Legacy. Copy .env.example to .env, then run docker compose up -d.
+# HamCult Conan Exiles Legacy. Copy .env.example to .env and run docker compose up -d.
 name: conan-exiles-legacy
 services:
   conan-exiles-legacy:
-    image: ${LEGACY_IMAGE:-ghcr.io/porkmagus/conan-exiles-legacy-server:latest}
+    image: ghcr.io/porkmagus/conan-exiles-legacy-server:latest
     platform: linux/amd64
     restart: unless-stopped
-    container_name: ${LEGACY_CONTAINER_NAME:-conan-exiles-legacy}
+    container_name: conan-exiles-legacy
     stop_grace_period: 180s
     ports:
-      - "${HOST_GAME_BIND:-0.0.0.0}:${HOST_GAME_PORT:-7787}:7777/udp"
-      - "${HOST_GAME_BIND:-0.0.0.0}:${HOST_PEER_PORT:-7788}:7778/udp"
-      - "${HOST_GAME_BIND:-0.0.0.0}:${HOST_QUERY_PORT:-27025}:27015/udp"
-      - "127.0.0.1:${HOST_RCON_PORT:-25585}:25575/tcp"
+      - 0.0.0.0:7787:7777/udp
+      - 0.0.0.0:7788:7778/udp
+      - 0.0.0.0:27025:27015/udp
+      # RCON is available from the host only.
+      - 127.0.0.1:25585:25575/tcp
     env_file:
       - .env
     volumes:
-      - "${LEGACY_DATA_DIR:-./legacy-server-files}:/home/steam/server-files"
+      - ./legacy-server-files:/home/steam/server-files

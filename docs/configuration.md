@@ -1,6 +1,8 @@
 # Configuration
 
-Copy `.env.example` to `.env` or use Arcane's project environment editor. Single-quote values containing `$` or `#`. Keep the file private. The shell rejects multiline, control-character and double-quoted values for game settings. Recreate the service after a Compose environment edit.
+Copy `.env.example` to `.env` or use Arcane's project environment editor. Single-quote values containing `$` or `#` and keep the file private. Use single-line game settings without control characters or double quotes. Run `docker compose up -d` or redeploy in Arcane after editing `.env`.
+
+## Environment variables
 
 | Setting | Behavior |
 | --- | --- |
@@ -15,10 +17,8 @@ Copy `.env.example` to `.env` or use Arcane's project environment editor. Single
 | `MOD_UPDATE_RESTART` | Defaults to `false`. Requires RCON. Checks periodically for a newer tagged mod and can broadcast before restarting. |
 | `RESTART_WARNING_MINUTES` | Defaults to 5. Mod update broadcast countdown. |
 | `RESTART_INTERVAL_HOURS` | Defaults to 0 (disabled). Starts counting after query readiness. Requires a positive empty RCON reply. |
-| `HOST_GAME_PORT`, `HOST_PEER_PORT`, `HOST_QUERY_PORT`, `HOST_RCON_PORT` | Published ports for cohosting. RCON is published on host loopback. |
-| `HOST_GAME_BIND`, `LEGACY_CONTAINER_NAME`, `LEGACY_DATA_DIR` | Optional host IPv4 bind address, container name and persistent path overrides for a separate test or cohosted instance. |
 
-Inside the container the default game, peer, query and RCON ports are 7777, 7778, 27015 and 25575. For custom Compose target ports use `PORT`, `QUERY_PORT` and `RCON_PORT` in the service environment and keep the peer target equal to `PORT + 1`. Prefer keeping the two adjacent host game ports together.
+Edit `docker-compose.yml` for host ports and bind addresses, the image, the container name, and the storage path. See the [port map and cohosting instructions](installation.md#network-and-cohosting).
 
 ## Configuration files
 
