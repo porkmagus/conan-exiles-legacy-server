@@ -40,17 +40,16 @@ MODS_DIR="$GAME/ConanSandbox/Mods"
 for path in "$SAVED" "$SAVED/Config" "$CONFIG" "$SAVED/Logs" "$MODS_DIR"; do
     [[ ! -L "$path" ]] || fail "A game data directory is a symbolic link"
 done
-if [[ -e "$SAVED" ]] && [[ -n "$(find "$SAVED" -maxdepth 1 \( -name 'game_0.db*' -o -name '*.db*' ! -writable \) -print -quit)" ]]; then
+if [[ -e "$SAVED" ]] && [[ -n "$(find "$SAVED" -maxdepth 1 \( -name 'game_[0-9]*.db*' \
+    -o -name 'dlc_siptah_[0-9]*.db*' -o -name '*.db*' ! -writable \) -print -quit)" ]]; then
     fail "Legacy found an Enhanced world marker or a world file it cannot write"
 fi
-# Until Workshop handling is available, refuse a modded start without editing the world or modlist.
-[[ -z "$MODS" && ! -s "$MODS_DIR/modlist.txt" ]] || fail "Workshop setup is unavailable in this candidate"
-
 umask 077
 mkdir -p "$CONFIG"
 [[ -w "$SAVED" ]] || fail "The Legacy Saved directory must be writable"
 [[ ! -L "$CONFIG/Game.ini" && ! -L "$CONFIG/Engine.ini" && ! -L "$CONFIG/ServerSettings.ini" ]] \
     || fail "An INI file is a symbolic link"
+python3 -ES "$RUNTIME/mods.py"
 rcon_enabled=0
 [[ -z "${RCON_PASSWORD:-}" ]] || rcon_enabled=1
 set_ini_value "$CONFIG/Game.ini" RconPlugin RconEnabled "$rcon_enabled"

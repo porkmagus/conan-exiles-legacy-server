@@ -2,12 +2,13 @@
 
 import ctypes
 import hashlib
+import json
 import os
 from pathlib import Path
 import secrets
 import socket
-import struct
 import subprocess
+import tempfile
 import sys
 import time
 
@@ -26,34 +27,15 @@ def query(port):
             raise ValueError("unexpected A2S reply")
         name, map_name, folder, game, details = reply[6:].split(b"\0", 4)
         version = details[9:].split(b"\0", 1)[0]
-        return [field.decode("utf-8", "replace") for field in (name, map_name, folder, game, version)]
+        return [field.decode("utf-8", "replace") for field in (name, map_name, folder, game, version)], details[7]
 
 
-def rcon(port, password):
-    def send(request_id, kind, message):
-        body = struct.pack("<ii", request_id, kind) + message.encode() + b"\0\0"
-        client.sendall(struct.pack("<i", len(body)) + body)
-
-    def receive():
-        size = struct.unpack("<i", stream.read(4))[0]
-        if not 10 <= size <= 4096:
-            raise ValueError("invalid RCON packet size")
-        data = stream.read(size)
-        request_id, kind = struct.unpack("<ii", data[:8])
-        return request_id, kind, data[8:-2].decode("utf-8", "replace")
-
-    with socket.create_connection(("127.0.0.1", port), timeout=3) as client, client.makefile("rb") as stream:
-        send(1, 3, password)
-        auth = receive()
-        if auth[:2] == (1, 0):
-            auth = receive()
-        if auth[:2] != (1, 2):
-            raise ValueError("RCON authentication failed")
-        send(2, 2, "listplayers")
-        reply = receive()
-        if reply[:2] != (2, 0):
-            raise ValueError("unexpected RCON response")
-        return reply[2]
+def rcon(cli, port, password):
+    with tempfile.TemporaryDirectory(prefix="legacy-rcon-") as scratch:
+        config = Path(scratch) / "rcon.yaml"
+        config.write_text(json.dumps({"default": {"address": f"127.0.0.1:{port}", "password": password}}))
+        return subprocess.run([cli, "--config", config, "--timeout", "5s", "listplayers"],
+                              cwd=scratch, capture_output=True, text=True, timeout=10)
 
 
 def interrupt(process):
@@ -70,8 +52,8 @@ def interrupt(process):
 
 
 def main():
-    if os.name != "nt" or len(sys.argv) != 3:
-        sys.exit("Usage on Windows: python bench/windows-probe.py CLEAN_DEPOT BASE_PORT")
+    if os.name != "nt" or len(sys.argv) not in (3, 4):
+        sys.exit("Usage on Windows: python bench/windows-probe.py CLEAN_DEPOT BASE_PORT [RCON_CLI]")
     game = Path(sys.argv[1]).resolve(strict=True)
     base = int(sys.argv[2])
     if not 49152 <= base <= 65532:
@@ -91,6 +73,9 @@ def main():
     (config / "Game.ini").write_text(
         f"[RconPlugin]\nRconEnabled=1\nRconPassword={password}\nRconPort={base + 3}\n",
         encoding="ascii",
+    )
+    (config / "Engine.ini").write_text(
+        f"[OnlineSubsystem]\nServerPassword={secrets.token_hex(24)}\n", encoding="ascii",
     )
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
@@ -116,10 +101,11 @@ def main():
                 break
             else:
                 raise RuntimeError("No A2S readiness within 180 seconds")
-            try:
-                print(f"RCON listplayers: {rcon(base + 3, password)!r}", flush=True)
-            except (OSError, ValueError, struct.error) as error:
-                print(f"RCON unavailable: {error}", flush=True)
+            if len(sys.argv) == 4:
+                cli = Path(sys.argv[3]).resolve(strict=True)
+                for secret in (password, secrets.token_hex(24)):
+                    reply = rcon(cli, base + 3, secret)
+                    print(f"RCON exit {reply.returncode}: {(reply.stdout + reply.stderr)!r}", flush=True)
         finally:
             if process.poll() is None:
                 try:

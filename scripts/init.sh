@@ -41,4 +41,4 @@ chown "$PUID:$PGID" /home/steam
 export PUID PGID
 Log INIT "Starting as UID $PUID and GID $PGID"
 exec setpriv --reuid "$PUID" --regid "$PGID" --clear-groups --no-new-privs \
-    python3 -IS "$RUNTIME/supervise.py"
+    python3 -ES "$RUNTIME/supervise.py"

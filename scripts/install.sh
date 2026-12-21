@@ -14,7 +14,7 @@ verify_game() {
 }
 
 install_game() {
-    local stage="$DATA/.installing" entry
+    local stage="$DATA/.installing" entry available allocated worker progress status
     # Keep root-level installs separate. Restore trusted Legacy saves into an independently verified depot.
     while IFS= read -r -d '' entry; do
         case "$entry" in
@@ -50,18 +50,33 @@ install_game() {
         return 1
     fi
     printf '%s\n' "$LEGACY_ID" > "$stage/.hamcult-stage" || return 1
-    [[ "$(df --output=avail -B1 "$DATA" | tail -n 1)" -ge 5000000000 ]] || {
-        Log ERROR "The Legacy depot staging directory needs at least 5 GB of free space"
+    available=$(df --output=avail -B1 "$DATA" | tail -n 1) || return 1
+    allocated=$(du -s -B1 "$stage" | cut -f1) || return 1
+    if (( available < 500000000 || available + allocated < 5000000000 )); then
+        Log ERROR "Need 5 GB for Legacy staging (including data already downloaded) and at least 500 MB free"
         return 1
-    }
+    fi
     Log UPDATE "Downloading Steam Legacy · app 443030 · Windows depot 443031 · manifest 150091534874992432"
     timeout --foreground --kill-after=10s 30m /depotdownloader/DepotDownloader \
         -app 443030 -branch conan-exiles-legacy -depot 443031 -manifest 150091534874992432 \
-        -os windows -osarch 64 -dir "$stage" -validate > "$STATE/steam-install.log" 2>&1 || {
+        -os windows -osarch 64 -dir "$stage" -validate > "$STATE/steam-install.log" 2>&1 &
+    worker=$!
+    (
+        while sleep 30; do
+            progress=$(grep -aoE '^ *[0-9]+(\.[0-9]+)?%' "$STATE/steam-install.log" | tail -n 1)
+            Log UPDATE "Legacy Steam download: ${progress:-still working}"
+        done
+    ) &
+    progress=$!
+    status=0
+    wait "$worker" || status=$?
+    kill "$progress" 2>/dev/null || true
+    wait "$progress" 2>/dev/null || true
+    if (( status != 0 )); then
         Log ERROR "Legacy Steam download failed. Check Steam access and free space; restart to resume the pinned depot."
-        tail -n 5 "$STATE/steam-install.log"
+        grep -aiE 'error|unable|fail|abort|exception' "$STATE/steam-install.log" | tail -n 3 || true
         return 1
-    }
+    fi
     if ! grep -Fxq "Using app branch: 'conan-exiles-legacy'." "$STATE/steam-install.log" \
         || ! grep -q '^Manifest 150091534874992432 (' "$STATE/steam-install.log" \
         || ! grep -q '^Total downloaded: .* from 1 depots' "$STATE/steam-install.log"; then
