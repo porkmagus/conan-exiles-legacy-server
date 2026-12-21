@@ -63,13 +63,17 @@ services:
     container_name: conan-exiles-legacy
     stop_grace_period: 180s
     ports:
-      - 0.0.0.0:7787:7777/udp
-      - 0.0.0.0:7788:7778/udp
-      - 0.0.0.0:27025:27015/udp
+      # Conan advertises its own ports to Steam and clients, so each UDP port must match on both sides.
+      - 0.0.0.0:7787:7787/udp
+      - 0.0.0.0:7788:7788/udp
+      - 0.0.0.0:27025:27025/udp
       # RCON is available from the host only.
       - 127.0.0.1:25585:25575/tcp
     env_file:
       - .env
+    environment:
+      PORT: 7787
+      QUERY_PORT: 27025
     volumes:
       - ./legacy-server-files:/home/steam/server-files
 ```
