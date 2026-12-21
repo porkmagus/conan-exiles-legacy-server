@@ -1,114 +1,64 @@
-![marketing_assets_banner](https://github.com/user-attachments/assets/b8b4ae5c-06bb-46a7-8d94-903a04595036)
-[![GitHub License](https://img.shields.io/github/license/indifferentbroccoli/conan-exiles-enhanced-server-docker?style=for-the-badge&color=6aa84f)](https://github.com/indifferentbroccoli/conan-exiles-enhanced-server-docker/blob/main/LICENSE)
-[![GitHub Release](https://img.shields.io/github/v/release/indifferentbroccoli/conan-exiles-enhanced-server-docker?style=for-the-badge&color=6aa84f)](https://github.com/indifferentbroccoli/conan-exiles-enhanced-server-docker/releases)
-[![GitHub Repo stars](https://img.shields.io/github/stars/indifferentbroccoli/conan-exiles-enhanced-server-docker?style=for-the-badge&color=6aa84f)](https://github.com/indifferentbroccoli/conan-exiles-enhanced-server-docker)
-[![Discord](https://img.shields.io/discord/798321161082896395?style=for-the-badge&label=Discord&labelColor=5865F2&color=6aa84f)](https://discord.gg/indifferentbroccoli)
-[![Docker Pulls](https://img.shields.io/docker/pulls/indifferentbroccoli/conan-exiles-enhanced-server-docker?style=for-the-badge&color=6aa84f)](https://hub.docker.com/r/indifferentbroccoli/conan-exiles-enhanced-server-docker)
+<p align="center"><a href="https://hamcult.com"><img src="assets/readme/hero.webp" alt="HamCult" width="1000"></a></p>
 
-Game server hosting — Fast RAM, high-speed internet — Eat lag for breakfast
+<h1 align="center">Conan Exiles Legacy Dedicated Server</h1>
 
-[Try our Conan Exiles server hosting free for 2 days!](https://indifferentbroccoli.com/conan-exiles-server-hosting)
+<p align="center">Host the Unreal Engine 4 Legacy edition on Linux amd64 with Docker and Wine.</p>
 
-## Conan Exiles Enhanced Dedicated Server Docker
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#arcane">Arcane</a> · <a href="docs/configuration.md">Configuration</a> · <a href="docs/operations.md">Operations</a> · <a href="docs/evidence/verification.md">Verification</a> · <a href="https://github.com/porkmagus/conan-exiles-enhanced-server">Enhanced sister project</a></p>
 
-A Docker container for running a Conan Exiles Enhanced dedicated server using DepotDownloader.
+<p align="center"><img src="assets/readme/divider.svg" alt="" width="900"></p>
 
-Conan Exiles Enhanced is the Unreal Engine 5 upgrade of Conan Exiles, with stunning visuals and improved performance.
+## Quick start
 
-## Server Requirements
+**Release candidate.** Use a local image and disposable data while the release gates in [Verification](docs/evidence/verification.md) are open. The planned GHCR tags `:latest` and `:wine` will both select the Wine image. Legacy’s Steam branch has only a Windows game server.
 
-| Resource | Minimum  | Recommended |
-|----------|----------|-------------|
-| CPU      | 2 cores  | 4+ cores    |
-| RAM      | 8GB      | 16GB        |
-| Storage  | 25GB     | 50GB        |
+Use a Linux amd64 host with Docker Engine and Compose v2. Allow about 2 GiB network transfer for the pinned game, 4.15 GiB for its installed files, and additional room for Wine, mods, staging and backups. Start testing with at least 8 GiB RAM and 25 GB free disk, and measure with your chosen player count and mods.
 
-## How to use
+Clone this repository, copy [`.env.example`](.env.example) to `.env`, and review its settings. Build and start the candidate from the checked-out source.
 
-Copy the `.env.example` file to a new file called `.env`. Then use either `docker compose` or `docker run`.
+```sh
+cp .env.example .env
+docker build --platform linux/amd64 -t hamcult-legacy:local .
+LEGACY_IMAGE=hamcult-legacy:local docker compose up -d
+docker compose logs -f
+```
 
-### Docker Compose
+After an owner-approved GHCR release, the same Compose file can use its default image by running `docker compose up -d` with no `LEGACY_IMAGE` override.
 
 ```yaml
+# HamCult Conan Exiles Legacy. Copy .env.example to .env, then run docker compose up -d.
+name: conan-exiles-legacy
 services:
-  conan-exiles-enhanced:
-    image: indifferentbroccoli/conan-exiles-enhanced-server-docker
+  conan-exiles-legacy:
+    image: ${LEGACY_IMAGE:-ghcr.io/porkmagus/conan-exiles-legacy-server:latest}
+    platform: linux/amd64
     restart: unless-stopped
-    container_name: conan-exiles-enhanced
-    stop_grace_period: 30s
+    container_name: conan-exiles-legacy
+    stop_grace_period: 180s
     ports:
-      - 7777:7777/udp
-      - 7778:7778/udp
-      - 27015:27015/udp
-      - 25575:25575/tcp
+      - "${HOST_GAME_PORT:-7787}:7777/udp"
+      - "${HOST_PEER_PORT:-7788}:7778/udp"
+      - "${HOST_QUERY_PORT:-27025}:27015/udp"
+      - "127.0.0.1:${HOST_RCON_PORT:-25585}:25575/tcp"
     env_file:
       - .env
     volumes:
-      - ./server-files:/home/steam/server-files
+      - ./legacy-server-files:/home/steam/server-files
 ```
 
-Then run:
+Wait for the `[READY]` line. In Steam, select **Conan Exiles Legacy** in the client's **Properties → Game Versions & Betas**. Direct-connect to the server's host and published game port, `7787/udp` by default. For internet play, forward `7787/udp`, `7788/udp` and `27025/udp`. Keep RCON at `127.0.0.1:25585/tcp`. Browser listing and access from another network require separate checks.
 
-```bash
-docker compose up -d
-```
+## Arcane
 
-### Docker Run
+Create a Compose project with the checked-in Compose file, name it `conan-exiles-legacy`, and put the example values in the project’s environment editor. Save them as the project’s `.env` so Compose can use both variable interpolation and `env_file`. Set `LEGACY_IMAGE` there for testing with a candidate already available on the Arcane host. Confirm the stack mounts the intended `legacy-server-files` directory before starting it. See [Installation](docs/installation.md) for cohosting and first-release checks.
 
-```bash
-docker run -d \
-    --restart unless-stopped \
-    --name conan-exiles-enhanced \
-    --stop-timeout 30 \
-    -p 7777:7777/udp \
-    -p 7778:7778/udp \
-    -p 27015:27015/udp \
-    -p 25575:25575/tcp \
-    --env-file .env \
-    -v ./server-files:/home/steam/server-files \
-    indifferentbroccoli/conan-exiles-enhanced-server-docker
-```
+## Documentation
 
-## Wine image
+- [Installation and cohosting](docs/installation.md)
+- [Environment, INI files and Workshop](docs/configuration.md)
+- [Stopping, backups, restore and migration](docs/operations.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Security policy](SECURITY.md)
+- [Migration ledger](docs/migration-ledger.md) and [verification matrix](docs/evidence/verification.md)
 
-The `wine` tag runs the Windows server under Wine instead of the native Linux server.
-
-Image: `indifferentbroccoli/conan-exiles-enhanced-server-docker:wine`
-
-## Environment Variables
-
-| Variable        | Default | Info |
-|-----------------|---------|------|
-| PUID            | 1000    | User ID for file permissions |
-| PGID            | 1000    | Group ID for file permissions |
-| UPDATE_ON_START | true    | Set to `false` to skip downloading and validating server files on startup |
-| PORT            | 7777    | UDP port the server listens on (pinger port is always PORT+1) |
-| QUERY_PORT      | 27015   | UDP port for Steam server browser queries |
-| RCON_PORT       | 25575   | TCP port for RCON |
-| MAX_PLAYERS     | 40      | Maximum number of players allowed on the server |
-| SERVER_NAME     | Conan Exiles Enhanced Server | Name shown in the server browser |
-| SERVER_PASSWORD |         | Leave blank for a public server |
-| RCON_PASSWORD   |         | Password for RCON connections |
-| ADMIN_PASSWORD  |         | Server admin password |
-| MODS            |         | Comma-separated Steam Workshop mod IDs (e.g. `880454836,1159180273`) |
-| MAP             | /Game/Maps/ConanSandbox/ConanSandbox | Map to load. For a modded map, add its mod to `MODS` and set e.g. `/Game/Mods/EpicExiles/DCYMap` |
-| MOD_UPDATE_RESTART | false | Set to `true` to restart the server when a mod in `MODS` gets a Workshop update (checked every 10 minutes) |
-| RESTART_WARNING_MINUTES | 5 | Minutes players get warned before a mod update restart. Needs `RCON_PASSWORD` |
-| RESTART_INTERVAL_HOURS | 0 | Restart the server once it has run this many hours and no players are online. `0` disables it. Needs `RCON_PASSWORD` |
-
-## Port Forwarding
-
-Forward these ports through your firewall/router:
-
-| Port  | Protocol | Purpose                        |
-|-------|----------|--------------------------------|
-| 7777  | UDP      | Game traffic                   |
-| 7778  | UDP      | Pinger port (always PORT+1)    |
-| 27015 | UDP      | Steam server browser           |
-| 25575 | TCP      | RCON                           |
-
-See [portforward.com](https://portforward.com) for router-specific guides.
-
-## Volumes
-
-- `/home/steam/server-files` — Server installation files, saves, and configuration
+This project retains the original Git history and [GPLv3 license](LICENSE), including the server container work from [indifferentbroccoli](https://github.com/indifferentbroccoli/conan-exiles-enhanced-server-docker). The game is distributed by Funcom through Steam.

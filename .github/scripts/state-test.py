@@ -1,0 +1,137 @@
+"""Transactional Legacy state tests with a synthetic SQLite world and workshop."""
+from collections import namedtuple
+from contextlib import closing
+from pathlib import Path
+import os
+import sqlite3
+import sys
+import tarfile
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import mods
+import watchdog
+import world
+
+
+class StateTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.data = Path(scratch.name)
+        self.saved = self.data / "game/ConanSandbox/Saved"
+        self.moddir = self.saved.with_name("Mods")
+        self.saved.mkdir(parents=True)
+        config = self.saved / "Config/WindowsServer"
+        config.mkdir(parents=True)
+        (config / "Game.ini").write_text("[Custom]\nKeepMe=true\n")
+        self.database = self.saved / "game.db"
+        with closing(sqlite3.connect(self.database)) as connection, connection:
+            connection.execute("CREATE TABLE characters (value text)")
+            connection.execute("INSERT INTO characters VALUES ('isolated test')")
+        env = patch.dict(os.environ, {"MAP": "/Game/Maps/ConanSandbox/ConanSandbox", "MODS": "11,22,11"})
+        env.start()
+        self.addCleanup(env.stop)
+        if os.name == "nt":
+            fsync = patch.object(world, "sync_directory")
+            fsync.start()
+            self.addCleanup(fsync.stop)
+            fsync = patch.object(mods, "sync_directory")
+            fsync.start()
+            self.addCleanup(fsync.stop)
+        self.listing = self.moddir / "modlist.txt"
+        self.versions = {"11": mods.WorkshopItem(10, True), "22": mods.WorkshopItem(20, True)}
+        self.fetched = []
+
+    def download(self, folder, item, current, _login):
+        self.fetched.append(item)
+        name = f"content-{current}"
+        path = folder / name
+        path.mkdir(parents=True, exist_ok=True)
+        pak = path / f"item{item}.pak"
+        pak.write_bytes(b"fixture only" + bytes([current]))
+        info = {"name": pak.name, "updated": current, "size": pak.stat().st_size, "sha256": mods.sha256(pak)}
+        import json
+        (path / ".verified.json").write_text(json.dumps(info))
+        return name, info
+
+    def prepare(self, download=None):
+        with patch.object(mods, "workshop_items", return_value=self.versions):
+            with patch.object(mods, "download", side_effect=download or self.download):
+                mods.prepare(self.moddir, self.saved)
+
+    def archives(self):
+        return sorted((self.data / "backups").glob("world-*.tar.gz"))
+
+    def test_order_cache_update_removal_and_restore(self):
+        self.prepare()
+        self.assertEqual(self.listing.read_text().splitlines(), [r"*11\content-10\item11.pak", r"*22\content-20\item22.pak"])
+        self.assertCountEqual(self.fetched, ["11", "22"])
+        self.fetched.clear()
+        self.prepare()
+        self.assertEqual(self.fetched, [])
+        self.assertEqual(len(self.archives()), 1)
+        self.versions["22"] = mods.WorkshopItem(21, True)
+        self.prepare()
+        self.assertEqual(self.fetched, ["22"])
+        self.assertEqual(len(self.archives()), 2)
+        os.environ["MODS"] = ""
+        self.prepare()
+        self.assertFalse(self.listing.exists())
+        self.assertEqual(len(self.archives()), 3)
+        restored = self.data / "restored"
+        with tarfile.open(self.archives()[0]) as archive:
+            archive.extractall(restored, filter="data")
+        with closing(sqlite3.connect(restored / self.database.relative_to(self.data))) as database:
+            self.assertEqual(database.execute("SELECT value FROM characters").fetchone(), ("isolated test",))
+
+    def test_failed_or_damaged_download_keeps_the_prior_list(self):
+        self.prepare()
+        original = self.listing.read_bytes()
+        self.versions["11"] = mods.WorkshopItem(12, True)
+
+        def broken(*_args):
+            raise OSError("fake network loss")
+
+        self.prepare(broken)
+        self.assertEqual(self.listing.read_bytes(), original)
+        self.assertEqual((self.moddir / "11/.failed").read_text(), "12")
+        (self.moddir / "11/content-10/item11.pak").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "no usable PAK"):
+            self.prepare(broken)
+        self.assertEqual(self.listing.read_bytes(), original)
+        self.assertEqual(len(self.archives()), 1)
+
+    def test_corrupt_world_and_space_failure_block_mod_commit(self):
+        self.prepare()
+        original = self.listing.read_bytes()
+        os.environ["MODS"] = "22"
+        space = namedtuple("Space", "free")
+        with patch.object(world.shutil, "disk_usage", return_value=space(1)):
+            with self.assertRaisesRegex(OSError, "free bytes"):
+                self.prepare()
+        self.database.write_bytes(b"Not an SQLite database")
+        with self.assertRaises(sqlite3.DatabaseError):
+            self.prepare()
+        self.assertEqual(len(self.archives()), 1)
+        self.assertEqual(self.listing.read_bytes(), original)
+
+    def test_reject_wrong_edition_without_modifying_active_list(self):
+        self.prepare()
+        original = self.listing.read_bytes()
+        self.versions["11"] = mods.WorkshopItem(11, False)
+        with self.assertRaisesRegex(ValueError, "exclusively for Legacy"):
+            self.prepare()
+        self.assertEqual(self.listing.read_bytes(), original)
+
+    def test_rcon_requires_a_positive_empty_reply(self):
+        header = watchdog.EMPTY_HEADER
+        self.assertTrue(watchdog.server_is_empty(header + "\r\n"))
+        for response in (None, "", "permission denied", "Idx", header + "\n0 | someone", header + "\nmalformed"):
+            self.assertFalse(watchdog.server_is_empty(response))
+
+
+if __name__ == "__main__":
+    unittest.main()

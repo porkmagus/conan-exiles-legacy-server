@@ -1,0 +1,9 @@
+# Troubleshooting
+
+- **Unmanaged directory or depot mismatch.** Verify you mounted `legacy-server-files`. Move suspect contents outside the candidate mount while stopped and keep a copy. Start with an empty directory and restore only verified Legacy player data. See [migration](operations.md).
+- **Steam download stalled.** Check free space and outbound Steam access. A partial `.installing` directory is resumable against the image's pinned manifest. Use the [manifest-only probe](evidence/acquisition.md) to distinguish Steam access from the container runtime. Branch errors or inaccessible manifests require a supported Steam route.
+- **No `[READY]`.** Check for `[UPDATE]`, `[MODS]` or `[START]` messages and the raw game log. Query readiness uses UDP, and a game process can exist before it can answer. A crash is logged and retried with a delay.
+- **Players cannot join.** Confirm their Steam client opted into Legacy, use the published game port, and verify game, peer and query UDP forwarding. Check listing and direct join independently. Query health is from inside the container.
+- **RCON fails.** Use the localhost binding from the host, a nonempty password, and TCP. Existing settings files must be writable. The scheduled watchdog treats authorization failure and ambiguous RCON output as an unknown player count.
+- **Mod setup failed.** Check the Workshop item's Legacy tag and the exact ID. A verified previous version can remain active after an update failure. For existing data, restore the compatible mod set and world together from a copy. Fixing availability is safer than clearing `MODS` on a modded world.
+- **Unconfirmed shutdown.** Check the container exit code, post-stop raw log and an offline copy of the world database. Preserve prior backups until persistence is confirmed.
