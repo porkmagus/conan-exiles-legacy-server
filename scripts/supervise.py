@@ -108,11 +108,15 @@ def supervise():
         marker.unlink(missing_ok=True)
     Path("/tmp/.X99-lock").unlink(missing_ok=True)
 
-    process = subprocess.Popen([RUNTIME / "start.sh"], start_new_session=True)
+    gamelog = subprocess.Popen(
+        ["nice", "-n", "19", sys.executable, "-IS", RUNTIME / "gamelog.py"], start_new_session=True,
+    )
+    process = None
     watchdog = None
     ready_time = None
     next_query = 0
     try:
+        process = subprocess.Popen([RUNTIME / "start.sh"], start_new_session=True)
         while process.poll() is None and not stopping:
             if LAUNCHED.exists() and ready_time is None and time.monotonic() >= next_query:
                 next_query = time.monotonic() + 5
@@ -148,7 +152,9 @@ def supervise():
             marker.unlink(missing_ok=True)
         if watchdog:
             cleanup(watchdog)
-        cleanup(process)
+        if process:
+            cleanup(process)
+        cleanup(gamelog)
     if ready_time is not None and time.monotonic() - ready_time >= 600:
         FAILURES.unlink(missing_ok=True)
     else:
