@@ -17,12 +17,17 @@ EMPTY_HEADER = "Idx | Char name | Player name | User ID | Platform ID | Platform
 
 def rcon_command(command):
     try:
-        result = subprocess.run(
-            ["rcon", "--config", CONFIG, "--timeout", "5s", command],
-            capture_output=True, text=True, timeout=8,
-        )
-        if result.returncode == 0:
-            return result.stdout
+        for _ in range(3):
+            result = subprocess.run(
+                ["rcon", "--config", CONFIG, "--timeout", "5s", command],
+                capture_output=True, text=True, timeout=8,
+            )
+            if result.returncode == 0:
+                return result.stdout
+            # Legacy occasionally returns a mismatched ID during authentication. The CLI has not
+            # sent the command when it reports this exact error, so retrying cannot rebroadcast.
+            if "auth: rcon: response for another request" not in result.stderr:
+                break
     except (OSError, subprocess.TimeoutExpired, UnicodeError):
         pass
     return None

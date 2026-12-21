@@ -60,7 +60,8 @@ test -s "$saved/game.db"
 printf '\n[LegacyProbe]\nCustomKey=retained\n' >> "$saved/Config/WindowsServer/Game.ini"
 run=warm
 start '' || { echo 'Warm readiness failed'; exit 1; }
-grep -Fxq 'CustomKey=retained' "$saved/Config/WindowsServer/Game.ini"
+grep -aEq '^CustomKey=retained[[:space:]]*$' "$saved/Config/WindowsServer/Game.ini" \
+    || { echo 'Legacy Game.ini lost its custom key on the warm start'; exit 1; }
 stop
 run=modded
 start '880454836,3695456926' || { echo 'Modded readiness failed'; exit 1; }

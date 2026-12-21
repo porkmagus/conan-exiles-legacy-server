@@ -4,6 +4,7 @@ from contextlib import closing
 from pathlib import Path
 import os
 import sqlite3
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -134,6 +135,17 @@ class StateTests(unittest.TestCase):
         self.assertTrue(watchdog.server_is_empty(header + "\r\n"))
         for response in (None, "", "permission denied", "Idx", header + "\n0 | someone", header + "\nmalformed"):
             self.assertFalse(watchdog.server_is_empty(response))
+
+    def test_rcon_retries_only_pre_command_auth_mismatch(self):
+        retry = subprocess.CompletedProcess([], 1, "", "cli: execute: auth: rcon: response for another request")
+        success = subprocess.CompletedProcess([], 0, "reply", "")
+        with patch.object(watchdog.subprocess, "run", side_effect=[retry, success]) as run:
+            self.assertEqual(watchdog.rcon_command("broadcast test"), "reply")
+            self.assertEqual(run.call_count, 2)
+        denied = subprocess.CompletedProcess([], 1, "", "authentication failed")
+        with patch.object(watchdog.subprocess, "run", return_value=denied) as run:
+            self.assertIsNone(watchdog.rcon_command("listplayers"))
+            self.assertEqual(run.call_count, 1)
 
     def test_scheduled_restart_waits_for_uptime_and_empty_server(self):
         header = watchdog.EMPTY_HEADER

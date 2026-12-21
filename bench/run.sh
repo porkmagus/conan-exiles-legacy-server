@@ -39,19 +39,25 @@ ready() {
         sleep 2
     done
 }
-start
 began=$SECONDS
+start
 ready
 startup=$((SECONDS - began))
-if [[ "$scenario" == warm || "$scenario" == restart ]]; then
+downtime=
+if [[ "$scenario" == warm ]]; then
     docker stop -t 180 "$name" >/dev/null
     [[ "$(docker inspect -f '{{.State.ExitCode}}' "$name")" == 0 ]]
+    docker logs -t "$name" > "$artifact.preparation.log" 2>&1
+    docker rm "$name" >/dev/null
     began=$SECONDS
-    docker start "$name" >/dev/null
+    start
+    ready
+    startup=$((SECONDS - began))
+elif [[ "$scenario" == restart ]]; then
+    began=$SECONDS
+    docker restart -t 180 "$name" >/dev/null
     ready
     downtime=$((SECONDS - began))
-else
-    downtime=
 fi
 # Sample Docker's portable cgroup-backed CPU, working memory, networking and block I/O counters.
 for _ in $(seq "${SAMPLES:-12}"); do

@@ -18,6 +18,7 @@ LAUNCHED = STATE / "launched"
 READY = STATE / "ready"
 FAILURES = STATE / "failed-starts"
 LOG = SAVED / "Logs/ConanSandbox.log"
+WINE_PREFIX = Path("/home/steam/.wine")
 SHUTDOWN = re.compile(rb"LogExit: ?(?:Display: ?)?Game engine shut down.*?LogExit: ?(?:Display: ?)?Exiting\.", re.S)
 stopping = False
 
@@ -42,6 +43,18 @@ def cleanup(process):
         pass
     signal_group(process, signal.SIGKILL)
     process.wait()
+
+
+def cleanup_wine():
+    if not WINE_PREFIX.is_dir():
+        return
+    env = dict(os.environ, WINEPREFIX=str(WINE_PREFIX))
+    try:
+        for command in ("-k", "-w"):
+            subprocess.run(["wineserver", command], env=env, timeout=4,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        print("[WARN]   Wine prefix cleanup was not confirmed", flush=True)
 
 
 def auxiliary(command, label):
@@ -162,6 +175,7 @@ def supervise():
             cleanup(watchdog)
         if process:
             cleanup(process)
+            cleanup_wine()
         if gamelog:
             cleanup(gamelog)
     if ready_time is not None and time.monotonic() - ready_time >= 600:
