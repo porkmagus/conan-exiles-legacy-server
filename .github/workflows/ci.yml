@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 4 * * 0"
+    - cron: "17 4 * * 0" # Sundays at 04:17 UTC
   workflow_dispatch:
     inputs:
       full_game:
@@ -100,13 +100,13 @@ jobs:
           path: ${{ runner.temp }}/legacy-evidence
           if-no-files-found: ignore
       - name: Save the tested image for promotion
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.HAMCULT_LEGACY_PUBLISH == 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           docker image inspect "$IMAGE:wine-tested" -f '{{.Id}}' > image.id
           docker save "$IMAGE:wine-tested" | gzip -1 > image-wine.tar.gz
           sha256sum image-wine.tar.gz > image-wine.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.HAMCULT_LEGACY_PUBLISH == 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           name: tested-legacy-wine
           path: |
@@ -118,7 +118,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.HAMCULT_LEGACY_PUBLISH == 'true'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -133,7 +133,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          if [ "$head" = "$GITHUB_SHA" ]; then echo current=true >> "$GITHUB_OUTPUT"; fi
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo current=true >> "$GITHUB_OUTPUT"
+          else
+            echo "Main is at $head; a newer run publishes" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: steps.current.outputs.current == 'true'
         with:
@@ -158,5 +162,7 @@ jobs:
             head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
             if [ "$head" != "$GITHUB_SHA" ]; then echo "Main advanced; leaving tags for the newer run"; exit 0; fi
             docker tag "$IMAGE:wine-tested" "$IMAGE:$tag"
-            docker push --quiet "$IMAGE:$tag" | tee -a "$GITHUB_STEP_SUMMARY"
+            docker push --quiet "$IMAGE:$tag"
+            digest=$(docker image inspect "$IMAGE:$tag" --format '{{index .RepoDigests 0}}')
+            echo "Published $IMAGE:$tag at $digest from $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
           done
