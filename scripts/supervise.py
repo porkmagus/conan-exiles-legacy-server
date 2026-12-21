@@ -44,6 +44,14 @@ def cleanup(process):
     process.wait()
 
 
+def auxiliary(command, label):
+    try:
+        return subprocess.Popen(command, start_new_session=True)
+    except OSError:
+        print(f"[WARN]   Could not start {label}; the game can still run", flush=True)
+        return None
+
+
 def world_state():
     result = {}
     for database in active_databases():
@@ -108,8 +116,8 @@ def supervise():
         marker.unlink(missing_ok=True)
     Path("/tmp/.X99-lock").unlink(missing_ok=True)
 
-    gamelog = subprocess.Popen(
-        ["nice", "-n", "19", sys.executable, "-IS", RUNTIME / "gamelog.py"], start_new_session=True,
+    gamelog = auxiliary(
+        ["nice", "-n", "19", sys.executable, "-IS", RUNTIME / "gamelog.py"], "the game log summary",
     )
     process = None
     watchdog = None
@@ -125,8 +133,8 @@ def supervise():
                     READY.touch()
                     ready_time = time.monotonic()
                     print("[READY]  Legacy answers Steam queries", flush=True)
-                    watchdog = subprocess.Popen(
-                        [sys.executable, "-ES", RUNTIME / "watchdog.py", str(os.getpid())], start_new_session=True,
+                    watchdog = auxiliary(
+                        [sys.executable, "-ES", RUNTIME / "watchdog.py", str(os.getpid())], "restart checks",
                     )
             time.sleep(1)
         if stopping:
@@ -154,7 +162,8 @@ def supervise():
             cleanup(watchdog)
         if process:
             cleanup(process)
-        cleanup(gamelog)
+        if gamelog:
+            cleanup(gamelog)
     if ready_time is not None and time.monotonic() - ready_time >= 600:
         FAILURES.unlink(missing_ok=True)
     else:

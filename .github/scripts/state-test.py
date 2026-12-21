@@ -35,6 +35,9 @@ class StateTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         if os.name == "nt":
+            restart_signal = patch.object(watchdog.signal, "SIGUSR1", 10, create=True)
+            restart_signal.start()
+            self.addCleanup(restart_signal.stop)
             fsync = patch.object(world, "sync_directory")
             fsync.start()
             self.addCleanup(fsync.stop)
@@ -131,6 +134,36 @@ class StateTests(unittest.TestCase):
         self.assertTrue(watchdog.server_is_empty(header + "\r\n"))
         for response in (None, "", "permission denied", "Idx", header + "\n0 | someone", header + "\nmalformed"):
             self.assertFalse(watchdog.server_is_empty(response))
+
+    def test_scheduled_restart_waits_for_uptime_and_empty_server(self):
+        header = watchdog.EMPTY_HEADER
+        with patch.dict(os.environ, {"RESTART_INTERVAL_HOURS": "1", "MOD_UPDATE_RESTART": "false",
+                                     "RCON_PASSWORD": "test-password", "RCON_PORT": "25575"}):
+            with patch.object(watchdog, "CONFIG", self.data / "rcon.yaml"), \
+                    patch.object(watchdog.time, "monotonic", side_effect=[1, 100, 3700, 4300, 4900]), \
+                    patch.object(watchdog.time, "sleep") as waits, patch.object(watchdog.os, "kill") as restart, \
+                    patch.object(watchdog, "rcon_command", side_effect=[header, header + "\n0 | someone", None, header]):
+                watchdog.watchdog(4711)
+                restart.assert_called_once_with(4711, watchdog.signal.SIGUSR1)
+                self.assertEqual(waits.call_count, 4)
+
+    def test_mod_restart_warning_timing(self):
+        header = watchdog.EMPTY_HEADER
+        with patch.dict(os.environ, {"RESTART_INTERVAL_HOURS": "0", "MOD_UPDATE_RESTART": "true",
+                                     "RESTART_WARNING_MINUTES": "2", "RCON_PASSWORD": "test-password",
+                                     "RCON_PORT": "25575"}):
+            with patch.object(watchdog, "CONFIG", self.data / "rcon.yaml"), \
+                    patch.object(watchdog.time, "sleep") as waits, patch.object(watchdog.os, "kill") as restart, \
+                    patch.object(watchdog, "updates_available", return_value=True), \
+                    patch.object(watchdog, "rcon_command", side_effect=[header, None, "", ""]) as rcon:
+                watchdog.watchdog(4711)
+                restart.assert_called_once_with(4711, watchdog.signal.SIGUSR1)
+                self.assertEqual([call.args[0] for call in waits.call_args_list], [600, 600, 60, 60])
+                self.assertEqual([call.args[0] for call in rcon.call_args_list], [
+                    "listplayers", "broadcast Server restarting in 2 minute(s) for a mod update",
+                    "broadcast Server restarting in 2 minute(s) for a mod update",
+                    "broadcast Server restarting in 1 minute(s) for a mod update",
+                ])
 
 
 if __name__ == "__main__":

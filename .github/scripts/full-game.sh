@@ -46,7 +46,7 @@ stop() {
 }
 saved="$root/volume/game/ConanSandbox/Saved"
 start '' || { echo 'Vanilla readiness failed'; exit 1; }
-docker top "$name" -eo uid,args | awk -v uid="$(id -u)" '$1 == uid && /ConanSandboxServer-Win64-Shipping.exe/ {found=1} END {exit !found}'
+docker top "$name" -eo pid,uid,args | awk -v uid="$(id -u)" '$2 == uid && /ConanSandboxServer-Win64-Shipping.exe/ {found=1} END {exit !found}'
 for attempt in $(seq 12); do
     if docker exec "$name" rcon --address 127.0.0.1:25575 --password "$rcon_password" listplayers | grep -F 'Idx | Char name'; then
         break
@@ -69,5 +69,18 @@ mapfile -t ordered < "$root/volume/game/ConanSandbox/Mods/modlist.txt"
 grep -Fq 'AddActiveModControllerClass: /Game/Mods/Pippi/' "$saved/Logs/ConanSandbox.log"
 grep -Fq 'AddActiveModControllerClass: /Game/Mods/JaarFishing/' "$saved/Logs/ConanSandbox.log"
 stop
-find "$root/volume/backups" -name 'world-*.tar.gz' -print | grep -q 'world-'
+archive=$(find "$root/volume/backups" -name 'world-*.tar.gz' -print -quit)
+test -n "$archive"
+mkdir "$root/restore"
+tar -xzf "$archive" -C "$root/restore"
+python3 - "$root/restore/game/ConanSandbox/Saved/game.db" <<'PY'
+import sqlite3
+import sys
+from contextlib import closing
+from pathlib import Path
+
+with closing(sqlite3.connect(Path(sys.argv[1]).as_uri() + "?mode=ro", uri=True)) as db:
+    assert db.execute("PRAGMA quick_check(1)").fetchone() == ("ok",)
+print("Restored real Legacy archive to a disposable copy; SQLite quick_check passed")
+PY
 [[ "$failed" == 0 ]]
