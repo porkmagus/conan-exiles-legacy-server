@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -72,13 +73,15 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def installed(folder, verify=True):
+def installed(folder, verify=True, *, expected_update=None):
     try:
         if folder.is_symlink():
             return None
         metadata = json.loads((folder / ".verified.json").read_text())
         name = metadata["name"]
         if not PAK_NAME.fullmatch(name) or not isinstance(metadata["updated"], int) or metadata["updated"] <= 0:
+            return None
+        if expected_update is not None and metadata["updated"] != expected_update:
             return None
         pak = folder / name
         if pak.is_symlink() or not pak.is_file() or pak.stat().st_size != metadata["size"]:
@@ -109,15 +112,27 @@ def download(folder, item, current, login):
     folder.mkdir(mode=0o700, exist_ok=True)
     pending = Path(tempfile.mkdtemp(prefix="content-", dir=folder))
     try:
-        with tempfile.TemporaryFile() as output:
-            result = subprocess.run(
-                [DOWNLOADER, "-app", "440900", "-pubfile", item, "-dir", str(pending),
-                 "-validate", "-loginid", str(login)], timeout=600, stdout=output, stderr=subprocess.STDOUT,
-            )
-            output.seek(0, os.SEEK_END)
-            output.seek(max(0, output.tell() - 65536))
-            if result.returncode or b" from 1 depots" not in output.read():
-                raise ValueError("Steam did not complete one Workshop depot")
+        deadline = time.monotonic() + 600
+        retry_delay = 2
+        for attempt in (1, 2):
+            with tempfile.TemporaryFile() as output:
+                result = subprocess.run(
+                    [DOWNLOADER, "-app", "440900", "-pubfile", item, "-dir", str(pending),
+                     "-validate", "-loginid", str(login)], timeout=max(1, deadline - time.monotonic()),
+                    stdout=output, stderr=subprocess.STDOUT,
+                )
+                output.seek(0, os.SEEK_END)
+                output.seek(max(0, output.tell() - 65536))
+                if result.returncode == 0 and b" from 1 depots" in output.read():
+                    break
+            reason = (f"DepotDownloader exited with status {result.returncode}" if result.returncode
+                      else "Steam did not report one completed Workshop depot")
+            if attempt == 2 or time.monotonic() + retry_delay >= deadline:
+                raise ValueError(reason)
+            print(f"[WARN]   Workshop item {item}: {reason}; retrying once", flush=True)
+            shutil.rmtree(pending)
+            pending.mkdir(mode=0o700)
+            time.sleep(retry_delay)
         paks = [path for path in pending.rglob("*") if path.suffix.lower() == ".pak"
                 and ".DepotDownloader" not in path.relative_to(pending).parts]
         if len(paks) != 1 or paks[0].is_symlink() or not PAK_NAME.fullmatch(paks[0].name):
@@ -141,7 +156,8 @@ def download(folder, item, current, login):
         print(f"[ OK ]   Workshop item {item} verified", flush=True)
         return pending.name, manifest
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        shutil.rmtree(pending)
+        if pending.exists():
+            shutil.rmtree(pending)
         raise
 
 
@@ -157,27 +173,27 @@ def prepare(mods=MODS, saved=SAVED):
         if folder.is_symlink():
             raise ValueError(f"Workshop item {item} is a symbolic link")
         previous = active.get(item)
-        existing = installed(folder / previous) if previous else None
         detail = details.get(item)
         if detail and not detail.legacy:
             raise ValueError(f"Workshop item {item} is not tagged exclusively for Legacy")
-        if detail and existing and existing["updated"] == detail.updated:
-            return previous, existing
         if detail:
+            if previous and (existing := installed(folder / previous, expected_update=detail.updated)):
+                return previous, existing
             # Reuse a finished staged copy after an interruption or a blocked backup.
             for candidate in sorted(folder.glob("content-*")):
-                metadata = installed(candidate, verify=False)
-                if metadata and metadata["updated"] == detail.updated and installed(candidate):
+                if candidate.name == previous:
+                    continue
+                if metadata := installed(candidate, expected_update=detail.updated):
                     return candidate.name, metadata
             try:
                 return download(folder, item, detail.updated, login)
             except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-                if existing:
+                if previous and (existing := installed(folder / previous)):
                     write_atomic(folder / ".failed", str(detail.updated))
                     print(f"[WARN]   Workshop item {item}: download failed; using verified installed copy", flush=True)
                     return previous, existing
                 raise ValueError(f"Workshop item {item} has no usable PAK ({error})") from error
-        if existing:
+        if previous and (existing := installed(folder / previous)):
             return previous, existing
         raise ValueError(f"Workshop item {item} has no verified Legacy metadata or usable cached content")
 
