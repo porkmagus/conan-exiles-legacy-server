@@ -1,6 +1,6 @@
 # Legacy acceptance matrix
 
-This candidate is under review in [Legacy PR #1](https://github.com/porkmagus/conan-exiles-legacy-server/pull/1). Owner approval controls publication. The checks below identify the remaining practical gates independently of the green CI run.
+The checks below record the evidence from [Legacy PR #1](https://github.com/porkmagus/conan-exiles-legacy-server/pull/1) and the remaining deployment checks.
 
 | # | Required check | Status | Evidence |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@ This candidate is under review in [Legacy PR #1](https://github.com/porkmagus/co
 | 9 | Legacy samples, replay, fatal and bounded output | **PASS** | Real Legacy excerpt and sustained replay, plus synthetic fatal/rotation/privacy cases and a live reader sample. Mod references are reported as leads. [Runtime](runtime.md) · [Linux](linux.md) |
 | 10 | Paired real Legacy performance | **BLOCKED** | The original Wine baseline was built and a warm pairing was staged from one pinned Legacy depot. See the benchmark results after measurement. |
 | 11 | PR CI, local digest/tag rehearsal and artifact promotion | **PASS** | Hosted validation and real-game CI passed. Local registry verified both release tags point to the tested image; promotion permissions and stale-main checks are present. [Hosted CI](https://github.com/porkmagus/conan-exiles-legacy-server/actions/runs/50767877935) |
-| 11 | First production GHCR push | **BLOCKED** | The release variable remains unset. Verify package acceptance, visible tags and recorded digests after the owner enables release. |
+| 11 | GHCR publication and anonymous pull | **RELEASE CHECK** | Confirm that the published tags point to the tested digest and that an unauthenticated host can pull the image. |
 | 12 | One Compose, Arcane editor deployment and isolated cohosting ports | **PASS** | Compose v2.39.4 rendered the Arcane-created stack and inspected it running healthy. Arcane v3.4.2 deployed to server2 using the environment editor. Host port bindings and isolation passed. Enhanced stayed in its existing environment. [Linux](linux.md) |
 | 12 | Run both game editions together on one host | **BLOCKED** | Default mappings and storage isolation were reviewed. The existing Enhanced deployment remained on its original host. |
 | 2 | Native Linux and cross-runtime config copying | **NOT APPLICABLE** | The Legacy Linux manifest is empty. |
@@ -36,4 +36,4 @@ docker build --platform linux/amd64 -t hamcult-legacy:local .
 
 Copy `.env.example` to `.env` before the Compose command. The state and log runners passed locally on Windows and on GitHub Actions. ShellCheck, Actionlint, shell syntax and the Compose snippet check passed. The real-game suite allocates fresh storage, leaves all game ports unpublished and uses temporary credentials. CI runs the image and fixture checks on pull requests. A maintainer can select real-game validation with the same-repository pull request checkbox or the manual workflow's `full_game` input.
 
-Follow the [first-release smoke checks](../installation.md#first-release-smoke-checks) after owner-approved enablement.
+Follow the [release smoke checks](../installation.md#release-smoke-checks) after publication.

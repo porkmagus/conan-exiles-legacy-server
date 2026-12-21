@@ -10,20 +10,20 @@
 
 ## Quick start
 
-**Release candidate.** Use a local image and disposable data while the release gates in [Verification](docs/evidence/verification.md) are open. The planned GHCR tags `:latest` and `:wine` will both select the Wine image. Legacy’s Steam branch has only a Windows game server.
+The GHCR tags `:latest` and `:wine` both select the Wine image. Legacy’s Steam branch has only a Windows game server.
 
 Use a Linux amd64 host with Docker Engine and Compose v2. Allow about 2 GiB network transfer for the pinned game, 4.15 GiB for its installed files, and additional room for Wine, mods, staging and backups. Start testing with at least 8 GiB RAM and 25 GB free disk, and measure with your chosen player count and mods.
 
-Clone this repository, copy [`.env.example`](.env.example) to `.env`, and review its settings. Build and start the candidate from the checked-out source.
+Clone this repository, copy [`.env.example`](.env.example) to `.env`, and review its settings. Pull and start the published image.
 
 ```sh
 test -e .env || (umask 077; cp .env.example .env)
-docker build --platform linux/amd64 -t hamcult-legacy:local .
-LEGACY_IMAGE=hamcult-legacy:local docker compose up -d
+docker compose pull
+docker compose up -d
 docker compose logs -f
 ```
 
-After an owner-approved GHCR release, the same Compose file can use its default image by running `docker compose up -d` with no `LEGACY_IMAGE` override.
+To test a local build, run `docker build --platform linux/amd64 -t hamcult-legacy:local .` and start it with `LEGACY_IMAGE=hamcult-legacy:local docker compose up -d`.
 
 ```yaml
 # HamCult Conan Exiles Legacy. Copy .env.example to .env, then run docker compose up -d.
