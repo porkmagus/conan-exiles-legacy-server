@@ -104,7 +104,7 @@ ENV HOME=/home/steam \
     RESTART_INTERVAL_HOURS=0
 
 # Root runs these, so they live outside /home/steam, which belongs to the steam user.
-COPY scripts/*.sh scripts/*.py scripts/legacy-depot.sha256 /usr/local/lib/conan-server/
+COPY scripts/*.sh scripts/*.py scripts/legacy-depot.sha256 scripts/legacy-depot.files /usr/local/lib/conan-server/
 COPY scripts/branding /branding
 
 RUN mkdir -p /home/steam/server-files && \

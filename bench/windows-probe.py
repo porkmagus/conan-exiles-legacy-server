@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import argparse
+import re
 import secrets
 import socket
 import subprocess
@@ -52,10 +54,17 @@ def interrupt(process):
 
 
 def main():
-    if os.name != "nt" or len(sys.argv) not in (3, 4):
-        sys.exit("Usage on Windows: python bench/windows-probe.py CLEAN_DEPOT BASE_PORT [RCON_CLI]")
-    game = Path(sys.argv[1]).resolve(strict=True)
-    base = int(sys.argv[2])
+    if os.name != "nt":
+        sys.exit("This probe requires Windows.")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("clean_depot", type=Path)
+    parser.add_argument("base_port", type=int)
+    parser.add_argument("rcon_cli", nargs="?", type=Path)
+    parser.add_argument("--reuse", action="store_true", help="reuse a previous disposable probe directory")
+    parser.add_argument("--hold", type=int, default=0, help="seconds to leave the server ready for a local client")
+    args = parser.parse_args()
+    game = args.clean_depot.resolve(strict=True)
+    base = args.base_port
     if not 49152 <= base <= 65532:
         sys.exit("Choose four consecutive high ports for the isolated probe.")
     exe = game / "ConanSandbox/Binaries/Win64/ConanSandboxServer-Win64-Shipping.exe"
@@ -65,18 +74,29 @@ def main():
         ):
             sys.exit("Expected the pinned Legacy depot.")
     saved = game / "ConanSandbox/Saved"
-    if any(saved.glob("*.db*")) or (saved / "Logs").exists() or (saved / "Config").exists():
-        sys.exit("Choose a clean, disposable depot with no configuration, logs or world.")
     config = saved / "Config/WindowsServer"
-    config.mkdir(parents=True)
-    password = secrets.token_hex(24)
-    (config / "Game.ini").write_text(
-        f"[RconPlugin]\nRconEnabled=1\nRconPassword={password}\nRconPort={base + 3}\n",
-        encoding="ascii",
-    )
-    (config / "Engine.ini").write_text(
-        f"[OnlineSubsystem]\nServerPassword={secrets.token_hex(24)}\n", encoding="ascii",
-    )
+    marker = game / ".hamcult-windows-probe"
+    if args.reuse:
+        if not marker.is_file() or marker.read_text() != str(base):
+            sys.exit("Reuse requires a previous disposable probe with the same port range.")
+        password = re.search(r"(?m)^RconPassword=([0-9a-f]{48})$", (config / "Game.ini").read_text())
+        if not password:
+            sys.exit("The disposable probe has no generated RCON password.")
+        password = password[1]
+    else:
+        if any(saved.glob("*.db*")) or (saved / "Logs").exists() or (saved / "Config").exists():
+            sys.exit("Choose a clean, disposable depot with no configuration, logs or world.")
+        config.mkdir(parents=True)
+        password = secrets.token_hex(24)
+        (config / "Game.ini").write_text(
+            f"[RconPlugin]\nRconEnabled=1\nRconPassword={password}\nRconPort={base + 3}\n",
+            encoding="ascii",
+        )
+        join_password = "" if args.hold else secrets.token_hex(24)
+        (config / "Engine.ini").write_text(
+            f"[OnlineSubsystem]\nServerPassword={join_password}\n", encoding="ascii",
+        )
+        marker.write_text(str(base))
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = subprocess.SW_HIDE
@@ -101,11 +121,17 @@ def main():
                 break
             else:
                 raise RuntimeError("No A2S readiness within 180 seconds")
-            if len(sys.argv) == 4:
-                cli = Path(sys.argv[3]).resolve(strict=True)
+            if args.rcon_cli is not None:
+                cli = args.rcon_cli.resolve(strict=True)
                 for secret in (password, secrets.token_hex(24)):
                     reply = rcon(cli, base + 3, secret)
                     print(f"RCON exit {reply.returncode}: {(reply.stdout + reply.stderr)!r}", flush=True)
+            if args.hold:
+                print(f"Local client can connect to 127.0.0.1:{base} for {args.hold} seconds", flush=True)
+                try:
+                    process.wait(timeout=args.hold)
+                except subprocess.TimeoutExpired:
+                    pass
         finally:
             if process.poll() is None:
                 try:

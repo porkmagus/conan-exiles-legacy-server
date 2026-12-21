@@ -73,8 +73,7 @@ class GameLog:
 
     def __init__(self, path, write, secrets=(), ready=READY, now=time.monotonic):
         self.path, self.write, self.ready, self.now = path, write, ready, now
-        # A password could be part of an error message. One of a few characters would match ordinary text.
-        self.secrets = [s.encode() for s in secrets if len(s) >= 4]
+        self.secrets = sorted((s.encode() for s in secrets if s), key=len, reverse=True)
         self.kinds, self.mods, self.mounts = {}, set(), {}
         self.file, self.inode, self.position, self.rest, self.long = None, None, 0, b"", False
         self.up = self.settled = None

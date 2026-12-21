@@ -10,7 +10,8 @@ verify_game() {
     [[ ! -e "$path/ConanSandboxServer.sh" && ! -e "$path/ConanSandbox/Binaries/Linux" ]] || return 1
     unexpected=$(find "$path/ConanSandbox/Content/Paks" -type f \( -iname '*.utoc' -o -iname '*.ucas' \) -print -quit) || return 1
     [[ -z "$unexpected" ]] || return 1
-    (cd "$path" && sha256sum --quiet --check --strict "$RUNTIME/legacy-depot.sha256")
+    python3 -IS "$RUNTIME/verify_depot.py" "$path" \
+        && (cd "$path" && sha256sum --quiet --check --strict "$RUNTIME/legacy-depot.sha256")
 }
 
 install_game() {

@@ -4,3 +4,4 @@
 !scripts/*.py
 !scripts/branding
 !scripts/legacy-depot.sha256
+!scripts/legacy-depot.files

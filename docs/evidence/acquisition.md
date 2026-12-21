@@ -27,6 +27,8 @@ Get-FileHash clean/ConanSandbox/Binaries/Win64/ConanSandboxServer-Win64-Shipping
 
 The manifest-only command exited 0, reported `Using app branch: 'conan-exiles-legacy'.`, and produced `manifest_443031_150091534874992432.txt` dated July 18, 2026 01:41:04 UTC. The clean command exited 0 with 2,130,836,656 downloaded bytes and 4,460,672,682 uncompressed bytes (about 1.98 GiB and 4.15 GiB). The Windows downloader ZIP had SHA-256 `41c9e9f0df54b3ad02e67a11726756e5c73283bd7c2e1b04acfa5ae4c2ed3767` as observed from the upstream GitHub asset.
 
+The runtime inventory contains the 388 regular manifest files outside the mutable `ConanSandbox/Saved` directory, with their Steam-listed sizes. All 388 matched the clean download. The shipping executable, bundled Steam client library and UFS manifest are additionally fingerprinted. To regenerate the inventory from the manifest-only report, read the five whitespace-delimited columns, keeping the full path in the final column, discard flag `40` (directory) and `ConanSandbox/Saved/` entries, normalize path separators and emit `size<TAB>path` in path order.
+
 | Downloaded file | Evidence |
 | --- | --- |
 | `ConanSandbox/Binaries/Win64/ConanSandboxServer-Win64-Shipping.exe` | 96,280,936 bytes, product 1.1.0.0, file 0.1.0.0, SHA-256 `0974a7b1902d87b0c0d5d1ceff28f4b2aa1f3edf86022f6a1b24ad3580dd1ad6` |
