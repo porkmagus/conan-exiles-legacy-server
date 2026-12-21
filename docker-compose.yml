@@ -5,14 +5,14 @@ services:
     image: ${LEGACY_IMAGE:-ghcr.io/porkmagus/conan-exiles-legacy-server:latest}
     platform: linux/amd64
     restart: unless-stopped
-    container_name: conan-exiles-legacy
+    container_name: ${LEGACY_CONTAINER_NAME:-conan-exiles-legacy}
     stop_grace_period: 180s
     ports:
-      - "${HOST_GAME_PORT:-7787}:7777/udp"
-      - "${HOST_PEER_PORT:-7788}:7778/udp"
-      - "${HOST_QUERY_PORT:-27025}:27015/udp"
+      - "${HOST_GAME_BIND:-0.0.0.0}:${HOST_GAME_PORT:-7787}:7777/udp"
+      - "${HOST_GAME_BIND:-0.0.0.0}:${HOST_PEER_PORT:-7788}:7778/udp"
+      - "${HOST_GAME_BIND:-0.0.0.0}:${HOST_QUERY_PORT:-27025}:27015/udp"
       - "127.0.0.1:${HOST_RCON_PORT:-25585}:25575/tcp"
     env_file:
       - .env
     volumes:
-      - ./legacy-server-files:/home/steam/server-files
+      - "${LEGACY_DATA_DIR:-./legacy-server-files}:/home/steam/server-files"

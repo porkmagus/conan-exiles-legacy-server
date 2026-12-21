@@ -16,6 +16,7 @@ Copy `.env.example` to `.env` or use Arcane's project environment editor. Single
 | `RESTART_WARNING_MINUTES` | Defaults to 5. Mod update broadcast countdown. |
 | `RESTART_INTERVAL_HOURS` | Defaults to 0 (disabled). Starts counting after query readiness. Requires a positive empty RCON reply. |
 | `HOST_GAME_PORT`, `HOST_PEER_PORT`, `HOST_QUERY_PORT`, `HOST_RCON_PORT` | Published ports for cohosting. RCON is published on host loopback. |
+| `HOST_GAME_BIND`, `LEGACY_CONTAINER_NAME`, `LEGACY_DATA_DIR` | Optional host IPv4 bind address, container name and persistent path overrides for a separate test or cohosted instance. |
 
 Inside the container the default game, peer, query and RCON ports are 7777, 7778, 27015 and 25575. For custom Compose target ports use `PORT`, `QUERY_PORT` and `RCON_PORT` in the service environment and keep the peer target equal to `PORT + 1`. Prefer keeping the two adjacent host game ports together.
 

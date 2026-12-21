@@ -3,7 +3,7 @@ set -euo pipefail
 image=$1
 
 docker run --rm --network none --entrypoint bash "$image" -ec '
-    test "$(dpkg-query -W -f="${Version}" winehq-stable)" = "11.0.0.0~resolute-1"
+    test "$(dpkg-query -W winehq-stable | cut -f2)" = "11.0.0.0~resolute-1"
     test -z "$(dpkg --print-foreign-architectures)"
     wine --version | grep -q "^wine-11\.0"
     /depotdownloader/DepotDownloader --version | grep -q "3\.4\.0"

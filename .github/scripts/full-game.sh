@@ -47,7 +47,13 @@ stop() {
 saved="$root/volume/game/ConanSandbox/Saved"
 start '' || { echo 'Vanilla readiness failed'; exit 1; }
 docker top "$name" -eo uid,args | awk -v uid="$(id -u)" '$1 == uid && /ConanSandboxServer-Win64-Shipping.exe/ {found=1} END {exit !found}'
-docker exec "$name" rcon --address 127.0.0.1:25575 --password "$rcon_password" listplayers | grep -F 'Idx | Char name'
+for attempt in $(seq 12); do
+    if docker exec "$name" rcon --address 127.0.0.1:25575 --password "$rcon_password" listplayers | grep -F 'Idx | Char name'; then
+        break
+    fi
+    [[ "$attempt" -lt 12 ]] || exit 1
+    sleep 2
+done
 if docker exec "$name" rcon --address 127.0.0.1:25575 --password "$bad_password" listplayers; then exit 1; fi
 stop
 test -s "$saved/game.db"
