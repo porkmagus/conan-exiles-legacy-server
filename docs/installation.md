@@ -19,6 +19,8 @@ For public access, map or forward the three UDP ports to the Legacy host. Direct
 
 The release candidate is built from the checked-out source. Once publication is enabled by the owner, `ghcr.io/porkmagus/conan-exiles-legacy-server:latest` and `:wine` will point to the tested Wine image. Versioned tags include the build date, commit and workflow run. Keep the registry digest for exact image rollback. Historical Docker Hub tags are outside this release contract.
 
+The owner can set the `HAMCULT_LEGACY_PUBLISH` repository Actions variable to `true` after reviewing the acceptance matrix and authorizing the first release. Passing main merges and suitable weekly or manual runs then promote the saved Wine image that passed validation. Each promotion checks the main SHA before advancing its tags. Pull requests have read-only repository permissions and rehearse against a disposable registry.
+
 ## First-release smoke checks
 
 1. Confirm the image's revision label and the Wine package pin. Start with a disposable bind mount and inspect `[UPDATE]` for the pinned manifest and `[READY]` for A2S.

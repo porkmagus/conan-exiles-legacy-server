@@ -1,25 +1,26 @@
 # Legacy acceptance matrix
 
-**Release gate open.** Only publish after the owner reviews the remaining practical checks and authorizes release. Native Windows evidence and fixture runs establish specific behaviors below. Full candidate evidence comes from the isolated Wine run and actual Legacy clients.
+This candidate is under review in [Legacy PR #1](https://github.com/porkmagus/conan-exiles-legacy-server/pull/1). Owner approval controls publication. The checks below identify the remaining practical gates independently of the green CI run.
 
-| # | Required check | Status | Evidence or remaining work |
+| # | Required check | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | Exact Legacy identity and clean download | **PASS** | Anonymous direct Steam acquisition, pinned Windows manifest and executable fingerprint. [Acquisition](acquisition.md) |
-| 1 | Matching client direct join; incorrect depot rejected in candidate | **BLOCKED** | Client join requires interactive validation. Candidate refuses unmanaged directories and mismatched hashes. Container smoke runs separately. |
-| 2 | Wine image, dependencies, ownership and Compose | **BLOCKED** | Local host lacks Docker Engine. Hosted CI builds, runs its dependency and privilege checks, and verifies Compose and README equivalence. |
-| 3 | Actual Windows server first boot, A2S and RCON | **PASS** | Two real Windows A2S responses and official CLI authentication checks. [Runtime probe](runtime.md) |
-| 3 | Wine A2S/RCON, client and browser | **BLOCKED** | Run hosted isolated Wine tests, then verify real direct join and external listing on an authorized staging host. |
-| 4 | World creation, persistence, INI preservation and save | **BLOCKED** | Real native Windows world created and closed, synthetic SQLite restore and candidate custom-key test. Need a confirmed Wine stop, restart and persisted player progress on a copy. |
-| 5 | Known Legacy mods and multi-mod load order | **PASS** | Both verified Workshop items mounted and registered in order in the real Windows server. [Runtime](runtime.md) |
-| 5 | Mod staging, cache, removal, failed or truncated PAK | **PASS** (fixtures) | `.github/scripts/state-test.py` exercises ordering, unchanged cache, updates, removal and failed damaged or incompatible content. Repeat on Wine with real content before release. |
-| 6 | Backup, restore, corrupt DB, low space | **PASS** (fixtures) | SQLite world in state suite with archive extract, insufficient-space and corrupt source tests. Stopped real copies still need a restore rehearsal. |
-| 7 | Stop mid-work, ready stop, crash, cleanup and status | **BLOCKED** | Windows console Ctrl-C produced observed shutdown logs. Pending sustained Windows-on-Wine cancellation and crash tests. |
-| 8 | Scheduled and mod-update restart with warnings and suppression | **BLOCKED** | Fixture verifies the exact positive empty RCON reply and failed mod fallback. Live schedule, warning and restart timing remain open. |
-| 9 | Real Legacy logs, replay, degradation and overhead | **PASS** (fixtures/replay) | [Redacted Windows samples and replay](runtime.md). Paired live overhead and process failure in Wine still need evidence. |
-| 10 | Comparable paired real Legacy benchmarks | **BLOCKED** | Harness exists. The old repository default could fetch Enhanced and is not a valid real baseline on the current Steam app. Qualify a pinned Legacy baseline before running pairs. |
-| 11 | PR CI, registry rehearsal and exact promotion | **BLOCKED** | Hosted artifact rehearsal and validation should run on the PR. Owner release variable remains disabled. Live GHCR auth, tags and digests are checked after an authorized release. |
-| 12 | One Compose, Arcane and independent cohosting | **BLOCKED** | Static Compose checks are independent of a live Arcane deployment. Verify cohosting and network behavior on staging. |
-| 2 | Native Linux image and cross-runtime configuration sync | **NOT APPLICABLE** | Legacy's Linux manifest is empty. |
+| 1 | Exact identity, clean acquisition, wrong edition refusal and matching client | **PASS** | Anonymous pinned Windows depot completed in Windows and Wine. Installer fingerprints and inventories verify reused files. Image smoke rejects unmanaged edition data. A Legacy client joined via LAN. [Acquisition](acquisition.md) · [Linux](linux.md) |
+| 2 | Wine image, dependencies, non-root, UID/GID, mounts, naming and Compose | **PASS** | Hosted build and dependency smoke passed. UID 1000 ran the real game, an alternate UID/GID bootstrap passed, and Compose v2.39.4 read the Arcane-created project. [Linux](linux.md) |
+| 3 | First boot, actual A2S, authenticated RCON and client join | **PASS** | Real Windows and Wine A2S and RCON; owner joined the Arcane game through LAN direct connect. [Runtime](runtime.md) · [Linux](linux.md) |
+| 3 | Server browser listing from another network | **BLOCKED** | The existing router and live deployments were outside scope. The LAN query and direct join were verified separately. |
+| 4 | Vanilla world, persistence, custom INI and confirmed stop | **PASS** | The disposable Arcane world passed SQLite validation, saved one character at stop, loaded it on restart, and preserved a custom key. Hosted vanilla and warm stops also returned 0. [Linux](linux.md) |
+| 5 | Real Legacy multi-mod installation and load order | **PASS** | Pippi and Exiles Fishing Legacy both mounted on Windows and Wine. The staged Wine lists retained the requested order. [Runtime](runtime.md) · [Hosted output](hosted-real-game.txt) |
+| 5 | Changed mod, cache reuse, removal, failed or truncated PAK | **PASS** (fixtures) | State tests cover these paths, including a failed updated download with intact previous content. No live publisher-side Workshop update was induced. |
+| 6 | Real backup, archive restore and malformed/space faults | **PASS** | Hosted Wine made a pre-mod archive and restored it to an isolated directory with SQLite quick_check. Fixture tests cover insufficient space, a malformed DB and unchanged-world skip. [Hosted output](hosted-real-game.txt) |
+| 7 | Stop during download and after ready; unconfirmed stop, crash backoff and cleanup | **PASS** (partial) | A real downloader process was interrupted in a disconnected sandbox and stopped with status 0, leaving its staging marker. Real Wine stops were confirmed. Crash and unconfirmed exit handling require another practical fault run. [Linux](linux.md) |
+| 8 | Restart timing, empty/occupied and RCON errors, mod warning and suppression | **PASS** (fixtures) | A controlled clock exercises the real watchdog's timing and broadcasts. Real RCON supplied both empty and occupied observations. Automatic restarts were not deliberately induced during the client run. |
+| 9 | Legacy samples, replay, fatal and bounded output | **PASS** | Real Legacy excerpt and sustained replay, plus synthetic fatal/rotation/privacy cases and a live reader sample. Mod references are reported as leads. [Runtime](runtime.md) · [Linux](linux.md) |
+| 10 | Paired real Legacy performance | **BLOCKED** | The original Wine baseline was built and a warm pairing was staged from one pinned Legacy depot. See the benchmark results after measurement. |
+| 11 | PR CI, local digest/tag rehearsal and artifact promotion | **PASS** | Hosted validation and real-game CI passed. Local registry verified both release tags point to the tested image; promotion permissions and stale-main checks are present. [Hosted CI](https://github.com/porkmagus/conan-exiles-legacy-server/actions/runs/50767877935) |
+| 11 | First production GHCR push | **BLOCKED** | The release variable remains unset. Verify package acceptance, visible tags and recorded digests after the owner enables release. |
+| 12 | One Compose, Arcane editor deployment and isolated cohosting ports | **PASS** | Compose v2.39.4 rendered the Arcane-created stack and inspected it running healthy. Arcane v3.4.2 deployed to server2 using the environment editor. Host port bindings and isolation passed. Enhanced stayed in its existing environment. [Linux](linux.md) |
+| 12 | Run both game editions together on one host | **BLOCKED** | Default mappings and storage isolation were reviewed. The existing Enhanced deployment remained on its original host. |
+| 2 | Native Linux and cross-runtime config copying | **NOT APPLICABLE** | The Legacy Linux manifest is empty. |
 
 ## Reproduce the checks
 
@@ -33,4 +34,6 @@ docker build --platform linux/amd64 -t hamcult-legacy:local .
 .github/scripts/full-game.sh hamcult-legacy:local ./legacy-test-evidence
 ```
 
-Copy `.env.example` to `.env` before the Compose command. The real-game suite allocates fresh storage, leaves all game ports unpublished, and uses temporary passwords. CI runs the image and fixture checks on pull requests. For the optional real-game run, a maintainer can check the opt-in line in a same-repository PR body or use the manual workflow's `full_game` input. For published images, repeat the [first-release smoke checks](../installation.md#first-release-smoke-checks) after owner-approved enablement.
+Copy `.env.example` to `.env` before the Compose command. The state and log runners passed locally on Windows and on GitHub Actions. ShellCheck, Actionlint, shell syntax and the Compose snippet check passed. The real-game suite allocates fresh storage, leaves all game ports unpublished and uses temporary credentials. CI runs the image and fixture checks on pull requests. A maintainer can select real-game validation with the same-repository pull request checkbox or the manual workflow's `full_game` input.
+
+Follow the [first-release smoke checks](../installation.md#first-release-smoke-checks) after owner-approved enablement.

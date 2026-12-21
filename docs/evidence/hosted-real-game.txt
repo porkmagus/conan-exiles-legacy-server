@@ -1,0 +1,26 @@
+GitHub Actions run 50767877935
+Runtime revision 1acb174
+Validation and build jobs: success
+Publication job: skipped
+
+Selected output from the real-game test artifact (timestamps UTC)
+vanilla: real A2S readiness after 73 seconds total
+Idx | Char name | Player name | User ID | Platform ID | Platform Name
+cli: execute: auth: rcon: authentication failed
+vanilla: stop status 0
+warm: real A2S readiness after 126 seconds total
+warm: stop status 0
+modded: real A2S readiness after 193 seconds total
+modded: stop status 0
+Restored real Legacy archive to a disposable copy; SQLite quick_check passed
+
+2026-12-21T09:20:47.011318563Z [MODS]   Downloading Legacy Workshop item 3695456926
+2026-12-21T09:20:47.011349116Z [MODS]   Downloading Legacy Workshop item 880454836
+2026-12-21T09:20:51.924114136Z [ OK ]   Workshop item 3695456926 verified
+2026-12-21T09:20:51.974838634Z [ OK ]   Workshop item 880454836 verified
+2026-12-21T09:20:51.982656031Z [BACKUP] Offline world snapshot verified · backups/world-20261221T092051.977029Z.tar.gz
+2026-12-21T09:20:51.983462072Z [ OK ]   2 Legacy Workshop items ready in requested order
+2026-12-21T09:21:42.837239078Z [READY]  Legacy answers Steam queries
+2026-12-21T09:21:44.172969021Z [ OK ]   Legacy RCON authenticated
+2026-12-21T09:21:47.838275083Z [STOP]   Asking Legacy to save and exit
+2026-12-21T09:21:52.876462587Z [ OK ]   Legacy ended cleanly and a world write passed SQLite validation

@@ -17,7 +17,7 @@ Use a Linux amd64 host with Docker Engine and Compose v2. Allow about 2 GiB netw
 Clone this repository, copy [`.env.example`](.env.example) to `.env`, and review its settings. Build and start the candidate from the checked-out source.
 
 ```sh
-cp .env.example .env
+test -e .env || (umask 077; cp .env.example .env)
 docker build --platform linux/amd64 -t hamcult-legacy:local .
 LEGACY_IMAGE=hamcult-legacy:local docker compose up -d
 docker compose logs -f
@@ -50,7 +50,7 @@ Wait for the `[READY]` line. In Steam, select **Conan Exiles Legacy** in the cli
 
 ## Arcane
 
-Create a Compose project with the checked-in Compose file, name it `conan-exiles-legacy`, and put the example values in the project’s environment editor. Save them as the project’s `.env` so Compose can use both variable interpolation and `env_file`. Set `LEGACY_IMAGE` there for testing with a candidate already available on the Arcane host. Confirm the stack mounts the intended `legacy-server-files` directory before starting it. See [Installation](docs/installation.md) for cohosting and first-release checks.
+Create a Compose project with the checked-in Compose file, name it `conan-exiles-legacy`, and put the example values in the project’s environment editor. Save them as the project’s `.env` so Compose can use both variable interpolation and `env_file`. If you test a local build, point `LEGACY_IMAGE` to a registry the target agent can pull from. For a separate temporary project, give the pasted Compose its own top-level `name` and set a unique `LEGACY_CONTAINER_NAME`, storage directory and host port set in that project's environment. Confirm the intended mount before starting. [Arcane Projects](https://getarcane.app/docs/docker/projects) · [Installation](docs/installation.md)
 
 ## Documentation
 
