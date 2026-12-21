@@ -39,9 +39,9 @@ docker compose up -d
 docker compose logs -f
 ```
 
-The first boot downloads about 2 GiB from Steam. Leave `UPDATE_ON_START=true` for that boot. Once the log shows `[READY]`, select **Conan Exiles Legacy** in Steam under **Properties → Game Versions & Betas** and direct-connect to your server on UDP port `7787`.
+The first boot downloads about 2 GiB from Steam. Leave `UPDATE_ON_START=true` for that boot. Once the log shows `[READY]`, select **Conan Exiles Legacy** in Steam under **Properties → Game Versions & Betas** and direct-connect to your server on UDP port `7777`.
 
-For internet play, forward UDP ports `7787`, `7788`, and `27025` to the host. [Ports and cohosting](docs/installation.md#network-and-cohosting)
+For internet play, forward UDP ports `7777`, `7778`, and `27015` to the host. [Ports and cohosting](docs/installation.md#network-and-cohosting)
 
 ## Arcane
 
@@ -64,16 +64,13 @@ services:
     stop_grace_period: 180s
     ports:
       # Conan advertises its own ports to Steam and clients, so each UDP port must match on both sides.
-      - 0.0.0.0:7787:7787/udp
-      - 0.0.0.0:7788:7788/udp
-      - 0.0.0.0:27025:27025/udp
+      - 0.0.0.0:7777:7777/udp
+      - 0.0.0.0:7778:7778/udp
+      - 0.0.0.0:27015:27015/udp
       # RCON is available from the host only.
       - 127.0.0.1:25585:25575/tcp
     env_file:
       - .env
-    environment:
-      PORT: 7787
-      QUERY_PORT: 27025
     volumes:
       - ./legacy-server-files:/home/steam/server-files
 ```
