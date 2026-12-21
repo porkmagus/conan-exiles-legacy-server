@@ -1,2 +1,4 @@
 server-files/
+legacy-server-files/
 .env
+__pycache__/

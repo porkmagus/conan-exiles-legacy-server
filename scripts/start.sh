@@ -1,115 +1,71 @@
 #!/bin/bash
+set -eu
 # shellcheck source=scripts/functions.sh
-source "/home/steam/server/functions.sh"
+source /usr/local/lib/conan-server/functions.sh
 
-SERVER_FILES="/home/steam/server-files"
+fail() { Log ERROR "$1"; exit 1; }
 
-cd "$SERVER_FILES" || exit
-
-LogAction "Starting Conan Exiles Enhanced Dedicated Server"
-
-PORT="${PORT:-7777}"
-QUERY_PORT="${QUERY_PORT:-27015}"
-RCON_PORT="${RCON_PORT:-25575}"
-MAX_PLAYERS="${MAX_PLAYERS:-40}"
-SERVER_NAME="${SERVER_NAME:-Conan Exiles Enhanced Server}"
-SERVER_PASSWORD="${SERVER_PASSWORD:-}"
-RCON_PASSWORD="${RCON_PASSWORD:-}"
-
-ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
-MODS="${MODS:-}"
-MAP="${MAP:-/Game/Maps/ConanSandbox/ConanSandbox}"
-
-STEAM_APP_ID=440900
-export SteamAppId="$STEAM_APP_ID"
-export SteamGameId="$STEAM_APP_ID"
-echo "$STEAM_APP_ID" > "$SERVER_FILES/steam_appid.txt"
-mkdir -p "$SERVER_FILES/ConanSandbox/Binaries/Linux"
-echo "$STEAM_APP_ID" > "$SERVER_FILES/ConanSandbox/Binaries/Linux/steam_appid.txt"
-
-mkdir -p /home/steam/.steam/sdk64
-ln -sf "$SERVER_FILES/linux64/steamclient.so" /home/steam/.steam/sdk64/steamclient.so
-
-LINUX_CONFIG="$SERVER_FILES/ConanSandbox/Saved/Config/LinuxServer"
-WINDOWS_CONFIG="$SERVER_FILES/ConanSandbox/Saved/Config/WindowsServer"
-mkdir -p "$LINUX_CONFIG" "$WINDOWS_CONFIG"
-cp -u -p "$LINUX_CONFIG"/*.ini "$WINDOWS_CONFIG"/ 2>/dev/null
-cp -u -p "$WINDOWS_CONFIG"/*.ini "$LINUX_CONFIG"/ 2>/dev/null
-
-if [ "${WINE}" = "true" ]; then
-    CONFIG_DIR="$WINDOWS_CONFIG"
-else
-    CONFIG_DIR="$LINUX_CONFIG"
+for key in PORT QUERY_PORT RCON_PORT MAX_PLAYERS; do
+    if ! [[ "${!key}" =~ ^[1-9][0-9]{0,4}$ && "${!key}" -le 65535 ]]; then
+        fail "$key must be a whole number from 1 to 65535"
+    fi
+done
+if [[ "$PORT" == 65535 || "$QUERY_PORT" == "$PORT" || "$QUERY_PORT" == "$((PORT + 1))" ]]; then
+    fail "The game, peer and query UDP ports must be distinct"
 fi
+for key in UPDATE_ON_START MOD_UPDATE_RESTART; do
+    if [[ "${!key}" != true && "${!key}" != false ]]; then
+        fail "$key must be true or false"
+    fi
+done
+for key in RESTART_WARNING_MINUTES RESTART_INTERVAL_HOURS; do
+    [[ "${!key}" =~ ^(0|[1-9][0-9]{0,3})$ ]] || fail "$key must be a whole number from 0 to 9999"
+done
+[[ "$MAP" =~ ^/Game/[a-zA-Z0-9_/]+$ ]] || fail "MAP must be a full Unreal map path under /Game/"
+for key in SERVER_NAME SERVER_PASSWORD ADMIN_PASSWORD RCON_PASSWORD; do
+    value="${!key-}"
+    if [[ "$value" =~ [[:cntrl:]] || "$value" == *'"'* ]]; then
+        fail "$key contains an unsupported control character or double quote"
+    fi
+done
+[[ -d "$DATA" && ! -L "$DATA" && -w "$DATA" ]] || fail "Legacy storage must be writable by PUID:PGID ($PUID:$PGID)"
+# shellcheck source=scripts/install.sh
+source "$RUNTIME/install.sh"
+install_game || exit 1
 
-cat > "$CONFIG_DIR/Game.ini" << EOF
-[RconPlugin]
-RconEnabled=1
-RconPassword=${RCON_PASSWORD}
-RconPort=${RCON_PORT}
-EOF
-
-if [ -n "${ADMIN_PASSWORD}" ]; then
-    set_ini_value "$CONFIG_DIR/ServerSettings.ini" "ServerSettings" "AdminPassword" "${ADMIN_PASSWORD}"
+cd "$GAME"
+SAVED="$GAME/ConanSandbox/Saved"
+CONFIG="$SAVED/Config/WindowsServer"
+MODS_DIR="$GAME/ConanSandbox/Mods"
+for path in "$SAVED" "$SAVED/Config" "$CONFIG" "$SAVED/Logs" "$MODS_DIR"; do
+    [[ ! -L "$path" ]] || fail "A game data directory is a symbolic link"
+done
+if [[ -e "$SAVED" ]] && [[ -n "$(find "$SAVED" -maxdepth 1 \( -name 'game_[0-9]*.db*' \
+    -o -name 'dlc_siptah_[0-9]*.db*' -o -name '*.db*' ! -writable \) -print -quit)" ]]; then
+    fail "Legacy found an Enhanced world marker or a world file it cannot write"
 fi
-
-if [ -n "${MODS}" ]; then
-    LogAction "Installing mods"
-    MODS_DIR="$SERVER_FILES/ConanSandbox/Mods"
-    mkdir -p "$MODS_DIR"
-    : > "$MODS_DIR/modlist.txt"
-    IFS=',' read -ra MOD_IDS <<< "${MODS}"
-    for MOD_ID in "${MOD_IDS[@]}"; do
-        MOD_ID="${MOD_ID// /}"
-        UPDATED=$(get_mod_time_updated "$MOD_ID")
-        if [ -n "$UPDATED" ] && [ "$UPDATED" = "$(cat "$MODS_DIR/$MOD_ID/.updated" 2>/dev/null)" ]; then
-            LogInfo "Mod $MOD_ID is up to date."
-        else
-            LogInfo "Downloading mod $MOD_ID..."
-            /depotdownloader/DepotDownloader -app 440900 -pubfile "$MOD_ID" -dir "$MODS_DIR/$MOD_ID" -validate > /dev/null 2>&1 \
-                && echo "$UPDATED" > "$MODS_DIR/$MOD_ID/.updated" \
-                && LogInfo "Mod $MOD_ID installed."
-        fi
-        find "$MODS_DIR/$MOD_ID" -name "*.pak" | while IFS= read -r PAK_FILE; do
-            echo "*${MOD_ID}\\$(basename "$PAK_FILE")" >> "$MODS_DIR/modlist.txt"
-        done
-    done
+umask 077
+mkdir -p "$CONFIG"
+[[ -w "$SAVED" ]] || fail "The Legacy Saved directory must be writable"
+[[ ! -L "$CONFIG/Game.ini" && ! -L "$CONFIG/Engine.ini" && ! -L "$CONFIG/ServerSettings.ini" ]] \
+    || fail "An INI file is a symbolic link"
+python3 -ES "$RUNTIME/mods.py"
+rcon_enabled=0
+[[ -z "${RCON_PASSWORD:-}" ]] || rcon_enabled=1
+set_ini_value "$CONFIG/Game.ini" RconPlugin RconEnabled "$rcon_enabled"
+set_ini_value "$CONFIG/Game.ini" RconPlugin RconPassword "${RCON_PASSWORD:-}"
+set_ini_value "$CONFIG/Game.ini" RconPlugin RconPort "$RCON_PORT"
+if [[ -n "${ADMIN_PASSWORD:-}" ]]; then
+    set_ini_value "$CONFIG/ServerSettings.ini" ServerSettings AdminPassword "$ADMIN_PASSWORD"
 fi
+set_ini_value "$CONFIG/Engine.ini" OnlineSubsystem ServerPassword "${SERVER_PASSWORD:-}"
 
-if [ "${WINE}" = "true" ]; then
-    EXEC="$SERVER_FILES/ConanSandbox/Binaries/Win64/ConanSandboxServer-Win64-Shipping.exe"
-else
-    EXEC="$SERVER_FILES/ConanSandboxServer.sh"
-fi
-
-if [ ! -f "$EXEC" ]; then
-    LogError "Could not find server executable at: $EXEC"
-    exit 1
-fi
-
-LogInfo "Server starting on port ${PORT}, query port ${QUERY_PORT}, map ${MAP}"
-
-ARGS=(
-    "${MAP}"
-    "-port=${PORT}"
-    "-queryport=${QUERY_PORT}"
-    "-MaxPlayers=${MAX_PLAYERS}"
-    "-ServerName=${SERVER_NAME}"
-    -server
-    -log
-)
-
-if [ -n "${SERVER_PASSWORD}" ]; then
-    ARGS+=("-ServerPassword=${SERVER_PASSWORD}")
-fi
-
-/home/steam/server/watchdog.sh &
-
-if [ "${WINE}" = "true" ]; then
-    export WINEPREFIX=/home/steam/.wine WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" DISPLAY=:99
-    Xvfb :99 &
-    exec wine "$EXEC" "${ARGS[@]}"
-fi
-
-chmod +x "$EXEC"
-exec "$EXEC" "${ARGS[@]}"
+export SteamAppId=440900 SteamGameId=440900
+export WINEPREFIX="$HOME/.wine" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" DISPLAY=:99
+export WINEARCH=win64
+Xvfb :99 -nolisten tcp &
+Log START "Launching Legacy · game $PORT, query $QUERY_PORT · map ${MAP##*/}"
+touch "$LAUNCHED"
+exec wine "$GAME/ConanSandbox/Binaries/Win64/ConanSandboxServer-Win64-Shipping.exe" \
+    "$MAP" "-port=$PORT" "-queryport=$QUERY_PORT" "-MaxPlayers=$MAX_PLAYERS" \
+    "-ServerName=$SERVER_NAME" -server -log

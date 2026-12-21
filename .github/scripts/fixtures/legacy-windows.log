@@ -1,0 +1,14 @@
+LogModManager: Mounting mod pak file: [redacted]/ConanSandbox/Mods/880454836/Pippi.pak
+LogModManager: Mounting mod pak file: [redacted]/ConanSandbox/Mods/3695456926/JaarFishing.pak
+LogInit: Engine Version: 4.15.3-2044312+ue415-dw-osl
+LogInit: Compatible Engine Version: 4.15.0-2044312+ue415-dw-osl
+[2026.12.21-08.41.46:205][  0]LogModManager:Warning: Scanning '/Game/Mods/Pippi' as no cache exists
+[2026.12.21-08.41.56:241][  0]LogModManager:Warning: Scanning '/Game/Mods/JaarFishing' as no cache exists
+[2026.12.21-08.42.00:464][  0]LogModManager: AddActiveModControllerClass: /Game/Mods/Pippi/Pippi_ModController.Pippi_ModController_C
+[2026.12.21-08.42.00:470][  0]LogModManager: AddActiveModControllerClass: /Game/Mods/JaarFishing/JaarFishing_ModController.JaarFishing_ModController_C
+[2026.12.21-08.42.21:009][  1]LogAsyncObjectFinder:Error: FAsyncObjectFinder: Asset "/Game/Systems/AI/Settlement/Needs/NeedsProfileTable.NeedsProfileTable" (used by "/Game/Maps/ConanSandbox/ConanSandbox.ConanSandbox:PersistentLevel.PersistentHumanoidNPC_C_0.Default__BP_AC_AINeeds_C_0") should have been loaded at this point! Please fix! Note: Will try to syncload the asset to continue execution.
+[2026.12.21-08.42.21:992][  1]LogAsyncObjectFinder:Error: FAsyncObjectFinder: Asset "/Game/Systems/AI/Settlement/Needs/NeedsTable.NeedsTable" (used by "/Game/Maps/ConanSandbox/ConanSandbox.ConanSandbox:PersistentLevel.PersistentHumanoidNPC_C_0.Default__BP_AC_AINeeds_C_0") should have been loaded at this point! Please fix! Note: Will try to syncload the asset to continue execution.
+[2026.12.21-08.42.23:408][ 32]LogRcon:Warning: Received Rcon: listplayers, from PeerAddr: 127.0.0.1:55675
+[2026.12.21-08.42.24:695][ 47]LogExit: Preparing to exit.
+[2026.12.21-08.42.25:276][ 47]LogExit: Game engine shut down
+[2026.12.21-08.42.26:278][ 47]LogExit: Exiting.

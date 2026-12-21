@@ -1,1 +1,4 @@
 *.sh text eol=lf
+*.py text eol=lf
+*.sha256 text eol=lf
+*.files text eol=lf
