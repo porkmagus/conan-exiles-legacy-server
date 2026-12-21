@@ -1,41 +1,44 @@
 #!/bin/bash
+set -eu
 # shellcheck source=scripts/functions.sh
-source "/home/steam/server/functions.sh"
+source /usr/local/lib/conan-server/functions.sh
 
-LogAction "Set file permissions"
-
-if [ -z "${PUID}" ] || [ -z "${PGID}" ]; then
-    LogError "PUID and PGID not set. Please set these in the environment variables."
-    exit 1
-else
-    usermod -o -u "${PUID}" steam
-    groupmod -o -g "${PGID}" steam
-fi
-
-chown -R steam:steam /home/steam/
-
-cat /branding
-
-if [ "${UPDATE_ON_START:-true}" = "true" ]; then
-    install
-else
-    LogWarn "UPDATE_ON_START is set to false, skipping server update"
-fi
-
-chown -R steam:steam /home/steam/server-files
-
-# shellcheck disable=SC2317
-term_handler() {
-    if ! shutdown_server; then
-        kill -SIGTERM "$(pgrep -f "ConanSandboxServer-(Linux|Win64)-Shipping")"
+Banner
+PUID="${PUID:-1000}"
+PGID="${PGID:-1000}"
+for name in PUID PGID; do
+    if ! [[ "${!name}" =~ ^[1-9][0-9]{0,8}$ ]]; then
+        Log ERROR "$name must be a positive decimal ID"
+        exit 1
     fi
-    tail --pid="$killpid" -f 2>/dev/null
-}
+done
+if [[ "${WINE:-true}" != true ]]; then
+    Log ERROR "Conan Exiles Legacy uses the Windows depot under Wine"
+    exit 1
+fi
 
-trap 'term_handler' SIGTERM
+if [[ "$(id -g steam)" != "$PGID" ]]; then
+    if getent group "$PGID" >/dev/null || ! groupmod -g "$PGID" steam; then
+        Log ERROR "PGID is already allocated or cannot be assigned"
+        exit 1
+    fi
+fi
+if [[ "$(id -u steam)" != "$PUID" ]]; then
+    if getent passwd "$PUID" >/dev/null || ! usermod -u "$PUID" steam; then
+        Log ERROR "PUID is already allocated or cannot be assigned"
+        exit 1
+    fi
+fi
 
-# Start the server as steam user
-su steam -c /home/steam/server/start.sh &
-
-killpid="$!"
-wait "$killpid"
+# Docker creates a bind source as root if it is missing. Change ownership only on an empty root-owned
+# mount. An existing directory belongs to its operator and must already be writable by the game user.
+if [[ -d "$DATA" && ! -L "$DATA" && "$(stat -c %u "$DATA")" == 0 \
+    && -z "$(find "$DATA" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+    chown --no-dereference "$PUID:$PGID" "$DATA"
+fi
+install -d -m 0700 -o "$PUID" -g "$PGID" "$STATE"
+chown "$PUID:$PGID" /home/steam
+export PUID PGID
+Log INIT "Starting as UID $PUID and GID $PGID"
+exec setpriv --reuid "$PUID" --regid "$PGID" --clear-groups --no-new-privs \
+    python3 -IS "$RUNTIME/supervise.py"

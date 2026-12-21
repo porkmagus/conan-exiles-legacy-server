@@ -1,0 +1,6 @@
+*
+!scripts/
+!scripts/*.sh
+!scripts/*.py
+!scripts/branding
+!scripts/legacy-depot.sha256

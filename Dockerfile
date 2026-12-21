@@ -1,86 +1,124 @@
 # BUILD THE SERVER IMAGE
-FROM --platform=linux/amd64 debian:bookworm-slim
+FROM --platform=linux/amd64 ubuntu:26.04
 
-ARG WINE=false
+LABEL org.opencontainers.image.title="Conan Exiles Legacy Server" \
+      org.opencontainers.image.description="Conan Exiles Legacy Windows server under Wine on Linux amd64" \
+      org.opencontainers.image.source="https://github.com/porkmagus/conan-exiles-legacy-server" \
+      org.opencontainers.image.url="https://hamcult.com" \
+      org.opencontainers.image.licenses="GPL-3.0" \
+      org.opencontainers.image.base.name="docker.io/library/ubuntu:26.04"
+
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONIOENCODING=utf-8
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# The packages the image needs. Security updates come in their own layer further down.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
     unzip \
     procps \
-    libicu-dev \
-    libssl3 \
-    libcurl4 \
-    gettext-base \
+    tini \
+    util-linux \
     crudini \
+    python3 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Install .NET 8 runtime (required for DepotDownloader)
-RUN curl -sL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh && \
-    chmod +x /tmp/dotnet-install.sh && \
-    /tmp/dotnet-install.sh --channel 8.0 --runtime dotnet --install-dir /usr/share/dotnet && \
-    ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet && \
-    rm /tmp/dotnet-install.sh
-
-RUN if [ "$WINE" = "true" ]; then \
-    dpkg --add-architecture i386 && \
+# WineHQ stable for Ubuntu 26.04 (resolute). These packages are amd64-only WoW64
+# builds that run 64- and 32-bit Windows code, so no i386 architecture is added.
+# The pin is exact: an unavailable version fails the build instead of falling back.
+ARG WINE_VERSION=11.0.0.0~resolute-1
+ARG WINEHQ_KEY_FINGERPRINT=D43F640145369C51D786DDEA76F1A20FF987672F
+RUN case "$WINE_VERSION" in *rc*|*staging*|*devel*) echo "WINE_VERSION must be a stable release" >&2; exit 1 ;; esac && \
     apt-get update && apt-get install -y --no-install-recommends gnupg xvfb && \
-    curl -fsSL https://dl.winehq.org/wine-builds/winehq.key | gpg --dearmor -o /usr/share/keyrings/winehq-archive.key && \
-    echo "deb [arch=amd64,i386 signed-by=/usr/share/keyrings/winehq-archive.key] https://dl.winehq.org/wine-builds/debian/ bookworm main" \
-        > /etc/apt/sources.list.d/winehq.list && \
-    apt-get update && apt-get install -y --install-recommends winehq-stable && \
+    curl -fsSL --proto '=https' https://dl.winehq.org/wine-builds/winehq.key -o /tmp/winehq.key && \
+    primaries="$(gpg --batch --show-keys --with-colons /tmp/winehq.key \
+        | awk -F: '$1 == "pub" { want = 1; next } $1 == "fpr" && want { print $10; want = 0 }')" && \
+    if [ "$primaries" != "$WINEHQ_KEY_FINGERPRINT" ]; then \
+        echo "WineHQ key fingerprint mismatch: expected $WINEHQ_KEY_FINGERPRINT, got: $primaries" >&2; exit 1; \
+    fi && \
+    mkdir -p /etc/apt/keyrings && \
+    gpg --batch --dearmor -o /etc/apt/keyrings/winehq-archive.key /tmp/winehq.key && \
+    rm /tmp/winehq.key && \
+    printf '%s\n' 'Types: deb' 'URIs: https://dl.winehq.org/wine-builds/ubuntu' 'Suites: resolute' \
+        'Components: main' 'Architectures: amd64' 'Signed-By: /etc/apt/keyrings/winehq-archive.key' \
+        > /etc/apt/sources.list.d/winehq.sources && \
+    apt-get update --error-on=any && \
+    apt-get install -y --no-install-recommends "wine-stable=$WINE_VERSION" "winehq-stable=$WINE_VERSION" && \
+    test "$(dpkg-query -W -f='${Version}' winehq-stable)" = "$WINE_VERSION" && \
+    test -z "$(dpkg --print-foreign-architectures)" && \
+    apt-mark hold wine-stable winehq-stable > /dev/null && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \
-    mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix; \
-    fi
+    mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 
-# Download rcon-cli
+# Download rcon-cli. The SHA-256 is the observed hash of this release file, whose MD5 equals
+# the MD5 in upstream checksum.txt (the only checksum upstream publishes).
 ARG RCON_CLI_VERSION=0.10.3
-RUN curl -sL \
-    "https://github.com/gorcon/rcon-cli/releases/download/v${RCON_CLI_VERSION}/rcon-${RCON_CLI_VERSION}-amd64_linux.tar.gz" \
-    | tar -xz --strip-components=1 -C /usr/local/bin "rcon-${RCON_CLI_VERSION}-amd64_linux/rcon"
+ARG RCON_CLI_SHA256=6962a641ebf9a5957bd0cda1b8acf3e34a23686ae709f6c6a14ac3898521a5cc
+RUN curl -fsSL -o /tmp/rcon.tar.gz \
+    "https://github.com/gorcon/rcon-cli/releases/download/v${RCON_CLI_VERSION}/rcon-${RCON_CLI_VERSION}-amd64_linux.tar.gz" && \
+    echo "${RCON_CLI_SHA256}  /tmp/rcon.tar.gz" | sha256sum --check --strict && \
+    tar -xzf /tmp/rcon.tar.gz --strip-components=1 -C /usr/local/bin "rcon-${RCON_CLI_VERSION}-amd64_linux/rcon" && \
+    rm /tmp/rcon.tar.gz
 
-# Download DepotDownloader
+# Download DepotDownloader. The linux-x64 release is a self-contained .NET
+# single-file program, so no .NET runtime is installed. Upstream publishes no checksum:
+# the SHA-256 is the observed hash of the release file (trust on first use).
 ARG DEPOT_DOWNLOADER_VERSION=3.4.0
-RUN curl -sL \
+ARG DEPOT_DOWNLOADER_SHA256=a999dec66b4850fc961bd50366696d23c2d0fad7b18790e6a5647b2f19097a53
+RUN curl -fsSL \
     "https://github.com/SteamRE/DepotDownloader/releases/download/DepotDownloader_${DEPOT_DOWNLOADER_VERSION}/DepotDownloader-linux-x64.zip" \
     -o /tmp/dd.zip && \
+    echo "${DEPOT_DOWNLOADER_SHA256}  /tmp/dd.zip" | sha256sum --check --strict && \
     mkdir -p /depotdownloader && \
     unzip /tmp/dd.zip -d /depotdownloader && \
     chmod +x /depotdownloader/DepotDownloader && \
     rm /tmp/dd.zip
 
-RUN useradd -m -s /bin/bash steam
+# Security updates newer than the base image. CI passes the current week, so its layer cache
+# cannot hold them back for longer than that (a build argument is part of a layer's cache key).
+# This layer comes after the large ones above, which a new week then does not rebuild: a weekly
+# image changes here and below, so an update downloads this layer, not Wine again. Wine is held at
+# its pinned version.
+ARG OS_UPDATES_WEEK=
+RUN apt-get update && apt-get upgrade -y && apt-get clean && rm -rf /var/lib/apt/lists/* && \
+    test "$(dpkg-query -W -f='${Version}' winehq-stable)" = "$WINE_VERSION"
+
+# Ubuntu images ship an "ubuntu" user with UID/GID 1000; remove it so steam gets 1000
+RUN userdel --remove ubuntu && useradd -m -s /bin/bash steam
 
 ENV HOME=/home/steam \
-    WINE=${WINE} \
     PORT=7777 \
     QUERY_PORT=27015 \
     RCON_PORT=25575 \
     UPDATE_ON_START=true \
     MAX_PLAYERS=40 \
-    SERVER_NAME="Conan Exiles Enhanced Server" \
-    SERVER_PASSWORD="" \
-    RCON_PASSWORD="" \
-    ADMIN_PASSWORD="" \
+    SERVER_NAME="Conan Exiles Legacy Server" \
     MODS="" \
     MAP="/Game/Maps/ConanSandbox/ConanSandbox" \
     MOD_UPDATE_RESTART=false \
     RESTART_WARNING_MINUTES=5 \
     RESTART_INTERVAL_HOURS=0
 
-COPY ./scripts /home/steam/server/
-
-COPY branding /branding
+# Root runs these, so they live outside /home/steam, which belongs to the steam user.
+COPY scripts/*.sh scripts/*.py scripts/legacy-depot.sha256 /usr/local/lib/conan-server/
+COPY scripts/branding /branding
 
 RUN mkdir -p /home/steam/server-files && \
-    chmod +x /home/steam/server/*.sh
+    chmod +x /usr/local/lib/conan-server/*.sh
 
-WORKDIR /home/steam/server
+WORKDIR /usr/local/lib/conan-server
 
+# Healthy once the server answers a Steam query on QUERY_PORT.
 HEALTHCHECK --start-period=5m \
-            CMD pgrep -f "ConanSandboxServer-(Linux|Win64)-Shipping" > /dev/null || exit 1
+            CMD /usr/local/lib/conan-server/healthcheck.sh
 
-ENTRYPOINT ["/home/steam/server/init.sh"]
+# The commit the image is built from, shown in the startup banner. Last, so that only this layer changes.
+ARG REVISION=local
+LABEL org.opencontainers.image.revision="$REVISION"
+RUN printf '%s\n' "$REVISION" > /etc/hamcult-revision
+
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/lib/conan-server/init.sh"]
