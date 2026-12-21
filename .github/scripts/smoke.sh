@@ -9,6 +9,7 @@ docker run --rm --network none --entrypoint bash "$image" -ec '
     /depotdownloader/DepotDownloader --version | grep -q "3\.4\.0"
     rcon --version | grep -q "0\.10\.3"
     test "$(stat -c %u /usr/local/lib/conan-server/init.sh)" = 0
+    test "$(getent passwd steam | cut -d : -f 6)" = /home/steam/runtime
 '
 if docker run --rm --network none -e PUID=0 "$image"; then
     echo "Root UID was accepted" >&2

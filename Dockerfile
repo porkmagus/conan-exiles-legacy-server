@@ -87,10 +87,11 @@ ARG OS_UPDATES_WEEK=
 RUN apt-get update && apt-get upgrade -y && apt-get clean && rm -rf /var/lib/apt/lists/* && \
     test "$(dpkg-query -W -f='${Version}' winehq-stable)" = "$WINE_VERSION"
 
-# Ubuntu images ship an "ubuntu" user with UID/GID 1000; remove it so steam gets 1000
-RUN userdel --remove ubuntu && useradd -m -s /bin/bash steam
+# Ubuntu reserves UID/GID 1000 for ubuntu. Make the game's passwd home a sibling of
+# the data mount so usermod's home ownership change never traverses mounted worlds.
+RUN userdel --remove ubuntu && mkdir -p /home/steam && useradd -m -d /home/steam/runtime -s /bin/bash steam
 
-ENV HOME=/home/steam \
+ENV HOME=/home/steam/runtime \
     PORT=7777 \
     QUERY_PORT=27015 \
     RCON_PORT=25575 \

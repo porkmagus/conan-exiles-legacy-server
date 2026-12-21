@@ -18,7 +18,7 @@ LAUNCHED = STATE / "launched"
 READY = STATE / "ready"
 FAILURES = STATE / "failed-starts"
 LOG = SAVED / "Logs/ConanSandbox.log"
-WINE_PREFIX = Path("/home/steam/.wine")
+WINE_PREFIX = Path("/home/steam/runtime/.wine")
 SHUTDOWN = re.compile(rb"LogExit: ?(?:Display: ?)?Game engine shut down.*?LogExit: ?(?:Display: ?)?Exiting\.", re.S)
 stopping = False
 

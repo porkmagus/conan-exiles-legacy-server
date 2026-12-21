@@ -37,8 +37,8 @@ if [[ -d "$DATA" && ! -L "$DATA" && "$(stat -c %u "$DATA")" == 0 \
     chown --no-dereference "$PUID:$PGID" "$DATA"
 fi
 install -d -m 0700 -o "$PUID" -g "$PGID" "$STATE"
-chown "$PUID:$PGID" /home/steam
-export PUID PGID
+chown "$PUID:$PGID" /home/steam/runtime
+export PUID PGID HOME=/home/steam/runtime
 Log INIT "Starting as UID $PUID and GID $PGID"
 exec setpriv --reuid "$PUID" --regid "$PGID" --clear-groups --no-new-privs \
     python3 -ES "$RUNTIME/supervise.py"

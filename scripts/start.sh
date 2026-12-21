@@ -61,7 +61,7 @@ fi
 set_ini_value "$CONFIG/Engine.ini" OnlineSubsystem ServerPassword "${SERVER_PASSWORD:-}"
 
 export SteamAppId=440900 SteamGameId=440900
-export WINEPREFIX=/home/steam/.wine WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" DISPLAY=:99
+export WINEPREFIX="$HOME/.wine" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=" DISPLAY=:99
 export WINEARCH=win64
 Xvfb :99 -nolisten tcp &
 Log START "Launching Legacy · game $PORT, query $QUERY_PORT · map ${MAP##*/}"
